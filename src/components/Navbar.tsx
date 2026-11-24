@@ -1,0 +1,195 @@
+import React, { useState, useEffect, useRef } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
+import { Search, ShoppingBag, User } from 'lucide-react';
+import { api } from '../lib/api';
+
+interface NavbarProps {
+  cartCount: number;
+  onOpenCart: () => void;
+  categories?: any[];
+  onSelectCategory?: (category: string) => void;
+}
+
+export const Navbar: React.FC<NavbarProps> = ({
+  cartCount,
+  onOpenCart
+}) => {
+  const navigate = useNavigate();
+  const [searchQuery, setSearchQuery] = useState('');
+  const [suggestions, setSuggestions] = useState<any[]>([]);
+  const [showSuggestions, setShowSuggestions] = useState(false);
+  const searchRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const handler = (e: MouseEvent) => {
+      if (searchRef.current && !searchRef.current.contains(e.target as Node)) {
+        setShowSuggestions(false);
+      }
+    };
+    document.addEventListener('mousedown', handler);
+    return () => document.removeEventListener('mousedown', handler);
+  }, []);
+
+  useEffect(() => {
+    if (searchQuery.trim().length >= 2) {
+      const timer = setTimeout(async () => {
+        try {
+          const res = await api.searchSuggest(searchQuery);
+          if (res.success) {
+            setSuggestions(res.data);
+            setShowSuggestions(true);
+          }
+        } catch (e) {
+          console.error(e);
+        }
+      }, 250);
+      return () => clearTimeout(timer);
+    } else {
+      setSuggestions([]);
+      setShowSuggestions(false);
+    }
+  }, [searchQuery]);
+
+  const handleSearchSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (searchQuery.trim()) {
+      setShowSuggestions(false);
+      navigate(`/?search=${encodeURIComponent(searchQuery.trim())}`);
+    }
+  };
+
+  return (
+    <header className="sticky top-0 z-40 w-full shadow-sm">
+      {/* Top Dark Green Bar: Single row on all screen sizes */}
+      <div className="bg-[#174E37] text-white px-3 md:px-8 py-2.5 md:py-3">
+        <div className="max-w-7xl mx-auto flex items-center justify-between gap-2 md:gap-4">
+          
+          {/* Company Icon & Brand at left corner */}
+          <Link
+            to="/"
+            className="flex items-center gap-2 group flex-shrink-0"
+            aria-label="MedStore Home"
+          >
+            <div className="w-8 h-8 rounded-full bg-white flex items-center justify-center shadow-xs">
+              <span className="w-3.5 h-3.5 rounded-full bg-[#174E37] transform rotate-45" />
+            </div>
+            <span className="text-lg md:text-2xl font-extrabold tracking-tight hidden sm:inline text-white">
+              MedStore
+            </span>
+          </Link>
+
+          {/* Search Bar in the middle between logo and cart/user icons (Desktop only, hidden on mobile) */}
+          <div ref={searchRef} className="hidden md:block relative flex-1 min-w-0 max-w-xl mx-4">
+            <form onSubmit={handleSearchSubmit} className="relative w-full">
+              <input
+                type="text"
+                placeholder="Search medicines, brands..."
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                onFocus={() => suggestions.length > 0 && setShowSuggestions(true)}
+                className="w-full bg-white text-gray-900 placeholder-gray-500 rounded-lg py-1.5 md:py-2 pl-3 md:pl-4 pr-9 text-xs md:text-sm focus:outline-none focus:ring-2 focus:ring-[#E6ECE4] shadow-xs"
+              />
+              <button
+                type="submit"
+                className="absolute right-2 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-700 p-1"
+                title="Search"
+              >
+                <Search className="w-3.5 h-3.5 md:w-4 md:h-4" />
+              </button>
+            </form>
+
+            {/* Autosuggest Dropdown */}
+            {showSuggestions && suggestions.length > 0 && (
+              <div className="absolute top-full left-0 right-0 mt-1 bg-white rounded-lg shadow-xl border border-gray-100 py-1.5 z-50 overflow-hidden">
+                <div className="px-3 py-1 text-xs font-semibold text-gray-400 uppercase tracking-wider">
+                  Medicines & Products
+                </div>
+                {suggestions.map((item) => (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => {
+                      setShowSuggestions(false);
+                      setSearchQuery('');
+                      navigate(`/product/${item.slug}`);
+                    }}
+                    className="w-full px-3 py-2 text-left hover:bg-gray-50 flex items-center justify-between text-xs md:text-sm transition-colors"
+                  >
+                    <div className="flex items-center gap-2.5 truncate">
+                      <img
+                        src={item.image || '/dummy-product.jpg'}
+                        alt=""
+                        className="w-7 h-7 object-contain rounded bg-gray-100 flex-shrink-0"
+                        onError={(e) => { (e.target as HTMLImageElement).src = '/dummy-product.jpg'; }}
+                      />
+                      <div className="truncate">
+                        <div className="font-medium text-gray-900 truncate">{item.name}</div>
+                        <div className="text-[11px] text-gray-500 truncate">{item.category}</div>
+                      </div>
+                    </div>
+                    <div className="font-semibold text-[#174E37] text-xs md:text-sm ml-2 flex-shrink-0">
+                      Rs. {item.price}
+                    </div>
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+
+          {/* Right Icons: User Profile Icon and Shopping Cart with Red Badge */}
+          <div className="flex items-center gap-1.5 sm:gap-2 flex-shrink-0">
+            {/* User Icon linking to /account */}
+            <Link
+              to="/account"
+              className="p-1.5 md:p-2 text-white hover:text-emerald-100 transition-colors rounded-lg hover:bg-white/10 flex items-center justify-center"
+              title="My Account, Orders & Support"
+              aria-label="My Account"
+            >
+              <User className="w-7 h-7 md:w-7 md:h-7" />
+            </Link>
+
+            {/* Cart Icon with red badge at top right corner */}
+            <button
+              type="button"
+              onClick={onOpenCart}
+              className="relative p-1.5 md:p-2 text-white hover:text-emerald-100 transition-colors rounded-lg hover:bg-white/10 flex items-center justify-center"
+              aria-label="Shopping Cart"
+            >
+              <ShoppingBag className="w-7 h-7 md:w-7 md:h-7" />
+              {cartCount > 0 && (
+                <span className="absolute -top-1 -right-1 bg-red-600 text-white text-[10px] md:text-xs font-black min-w-4.5 h-4.5 px-1 rounded-full flex items-center justify-center shadow-md leading-none ring-2 ring-[#174E37]">
+                  {cartCount}
+                </span>
+              )}
+            </button>
+          </div>
+
+        </div>
+      </div>
+
+      {/* Secondary Categories bar */}
+      <div className="bg-[#FAF9F6] border-b border-gray-200/80 px-4 md:px-8 py-2 text-xs md:text-sm">
+        <div className="max-w-7xl mx-auto flex items-center gap-5 md:gap-8 overflow-x-auto scrollbar-none font-medium text-gray-800">
+          <Link to="/" className="text-[#174E37] font-semibold hover:underline flex-shrink-0">
+            All categories
+          </Link>
+          <Link to="/?category=Tablets" className="hover:text-[#174E37] flex-shrink-0">
+            Tablets
+          </Link>
+          <Link to="/?category=Syrups%20and%20juices" className="hover:text-[#174E37] flex-shrink-0">
+            Syrups & juices
+          </Link>
+          <Link to="/?dosageForm=Combos" className="hover:text-[#174E37] flex-shrink-0">
+            Combos
+          </Link>
+          <Link to="/#offers" className="hover:text-[#174E37] flex-shrink-0">
+            Offers
+          </Link>
+          <span className="text-gray-400 cursor-not-allowed flex-shrink-0">
+            Consult doctor
+          </span>
+        </div>
+      </div>
+    </header>
+  );
+};
