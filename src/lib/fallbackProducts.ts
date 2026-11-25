@@ -30,6 +30,7 @@ export interface FallbackProduct {
   sideEffects: string;
   warnings: string;
   storage: string;
+  attachedCouponIds?: string[];
   substitutes?: any[];
 }
 

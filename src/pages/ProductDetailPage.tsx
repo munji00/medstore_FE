@@ -12,6 +12,7 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({ onAddToCar
   const navigate = useNavigate();
 
   const [product, setProduct] = useState<any>(null);
+  const [similarProducts, setSimilarProducts] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [selectedImageIndex, setSelectedImageIndex] = useState(0);
   const [quantity, setQuantity] = useState(1);
@@ -45,8 +46,20 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({ onAddToCar
     setLoading(true);
     try {
       const res = await api.getProduct(productSlug);
-      if (res.success) {
+      if (res.success && res.data) {
         setProduct(res.data);
+        // Load real similar products from same category/dosageForm excluding current product
+        try {
+          const cat = res.data.categoryId || res.data.category;
+          const simRes = await api.getProducts({ category: cat, limit: 8 });
+          if (simRes.success && Array.isArray(simRes.data)) {
+            setSimilarProducts(simRes.data.filter((p: any) => p.id !== res.data.id));
+          } else {
+            setSimilarProducts([]);
+          }
+        } catch {
+          setSimilarProducts([]);
+        }
       }
     } catch (e) {
       console.error(e);
@@ -107,7 +120,19 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({ onAddToCar
     );
   }
 
-  const allImages = ['/dummy-product.jpg'];
+  const allImages = [
+    product.primaryImage,
+    ...(product.secondaryImage && product.secondaryImage !== product.primaryImage ? [product.secondaryImage] : []),
+    ...(Array.isArray(product.galleryImages)
+      ? product.galleryImages.filter((img: string) => img && img !== product.primaryImage && img !== product.secondaryImage)
+      : [])
+  ].filter(Boolean);
+
+  if (allImages.length === 0) {
+    allImages.push('/dummy-product.jpg');
+  }
+
+  const currentImage = allImages[selectedImageIndex] || allImages[0] || '/dummy-product.jpg';
 
   const isOutOfStock = product.stock === 0;
 
@@ -136,10 +161,10 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({ onAddToCar
           {/* Main preview box */}
           <div className="relative aspect-square w-full bg-[#FAF9F6] border border-dashed border-gray-300 rounded-lg overflow-hidden flex items-center justify-center p-4">
             <img
-              src="/dummy-product.jpg"
+              src={currentImage}
               alt={product.name}
               className="max-h-full max-w-full object-contain mix-blend-multiply transition-opacity duration-200"
-              onError={(e) => { (e.target as HTMLImageElement).src = '/dummy-product.jpg'; }}
+              onError={(e: React.SyntheticEvent<HTMLImageElement, Event>) => { (e.target as HTMLImageElement).src = '/dummy-product.jpg'; }}
             />
             {isOutOfStock && (
               <div className="absolute top-4 left-4 bg-red-100 text-red-700 font-bold px-3 py-1 rounded text-sm">
@@ -219,7 +244,7 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({ onAddToCar
               ))}
             </div>
             <span className="font-bold text-gray-900">{product.rating}</span>
-            <span className="text-gray-500">({product.reviewCount || 120} reviews)</span>
+            <span className="text-gray-500">({product.reviews?.length ?? (product.reviewCount ?? 0)} reviews)</span>
           </div>
 
           {/* Price matching M2 */}
@@ -312,7 +337,7 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({ onAddToCar
                 type="text"
                 maxLength={6}
                 value={pincode}
-                onChange={(e) => setPincode(e.target.value.replace(/\D/g, ''))}
+                onChange={(e: React.ChangeEvent<HTMLInputElement>) => setPincode(e.target.value.replace(/\D/g, ''))}
                 placeholder="Enter 6-digit pincode"
                 className="w-full bg-white border border-gray-300 rounded px-3 py-1.5 text-xs md:text-sm font-medium focus:ring-1 focus:ring-[#174E37] outline-none"
               />
@@ -440,79 +465,76 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({ onAddToCar
             onClick={() => toggleAccordion('reviews')}
             className="w-full p-3 flex items-center justify-between text-left font-bold text-sm md:text-base text-gray-900 hover:bg-gray-50"
           >
-            <span>Reviews ({product.reviewCount || 120})</span>
+            <span>Reviews ({product.reviews?.length ?? (product.reviewCount ?? 0)})</span>
             {openAccordions.reviews ? <ChevronUp className="w-5 h-5 text-gray-500" /> : <ChevronDown className="w-5 h-5 text-gray-500" />}
           </button>
           {openAccordions.reviews && (
             <div className="px-4 pb-4 pt-1 text-xs md:text-sm text-gray-700 leading-relaxed border-t border-gray-100 space-y-3">
-              <div className="p-3 bg-gray-50 rounded border border-gray-200">
-                <div className="flex items-center justify-between">
-                  <span className="font-bold text-gray-900">Ramesh K.</span>
-                  <span className="text-[11px] text-gray-400">15 Nov 2026</span>
-                </div>
-                <div className="flex items-center text-amber-500 my-1">
-                  {[...Array(5)].map((_, i) => (
-                    <Star key={i} className="w-3.5 h-3.5 fill-amber-400 text-amber-400" />
-                  ))}
-                </div>
-                <p className="text-gray-600">
-                  Noticed significant health improvement within two weeks of regular use. Genuine quality.
-                </p>
-              </div>
-
-              <div className="p-3 bg-gray-50 rounded border border-gray-200">
-                <div className="flex items-center justify-between">
-                  <span className="font-bold text-gray-900">Dr. Ananya Sen</span>
-                  <span className="text-[10px] text-emerald-800 bg-emerald-100 px-2 py-0.5 rounded font-semibold">
-                    Verified Medical Practitioner
-                  </span>
-                </div>
-                <div className="flex items-center text-amber-500 my-1">
-                  {[...Array(5)].map((_, i) => (
-                    <Star key={i} className="w-3.5 h-3.5 fill-amber-400 text-amber-400" />
-                  ))}
-                </div>
-                <p className="text-gray-600">
-                  Standardized active extract composition with pharmaceutical grade lab certification. Highly recommended.
-                </p>
-              </div>
+              {Array.isArray(product.reviews) && product.reviews.length > 0 ? (
+                product.reviews.map((rev: any, idx: number) => (
+                  <div key={rev.id || idx} className="p-3 bg-gray-50 rounded border border-gray-200">
+                    <div className="flex items-center justify-between">
+                      <span className="font-bold text-gray-900">{rev.userName || 'Verified Buyer'}</span>
+                      {rev.createdAt && (
+                        <span className="text-[11px] text-gray-400">
+                          {new Date(rev.createdAt).toLocaleDateString()}
+                        </span>
+                      )}
+                    </div>
+                    {rev.label && (
+                      <span className="inline-block mt-1 text-[10px] text-emerald-800 bg-emerald-100 px-2 py-0.5 rounded font-semibold">
+                        {rev.label}
+                      </span>
+                    )}
+                    <div className="flex items-center text-amber-500 my-1">
+                      {[...Array(5)].map((_, i) => (
+                        <Star
+                          key={i}
+                          className={`w-3.5 h-3.5 ${i < Math.floor(rev.rating) ? 'fill-amber-400 text-amber-400' : 'text-gray-300'}`}
+                        />
+                      ))}
+                    </div>
+                    {rev.text && <p className="text-gray-600">{rev.text}</p>}
+                  </div>
+                ))
+              ) : (
+                <p className="text-gray-500 py-2">No customer reviews yet for this product.</p>
+              )}
             </div>
           )}
         </div>
       </div>
 
-      {/* Similar products horizontal scroll (Matching Wireframe M2) */}
-      <div className="mt-8 mb-6">
-        <h2 className="text-lg md:text-xl font-bold text-gray-900 mb-3">Similar products</h2>
-        <div className="flex gap-3 overflow-x-auto pb-3 scrollbar-none">
-          {(product.substitutes || [
-            { id: 'sub_1', name: 'DiaBalance Herbal Tabs', brand: 'HerbMed', price: 499, image: '/dummy-product.jpg', slug: 'glucocare-forte-diabetes-care' },
-            { id: 'sub_2', name: 'SugarRegulate Max', brand: 'CarePlus', price: 540, image: '/dummy-product.jpg', slug: 'glucocare-forte-diabetes-care' },
-            { id: 'sub_3', name: 'GlucoShield Pure', brand: 'Vedanta Health', price: 515, image: '/dummy-product.jpg', slug: 'glucocare-forte-diabetes-care' }
-          ]).map((sub: any) => (
-            <Link
-              key={sub.id}
-              to={`/product/${sub.slug}`}
-              className="flex-shrink-0 w-36 md:w-44 bg-white border border-gray-200 rounded-lg p-3 hover:shadow-md transition-shadow"
-            >
-              <div className="w-full aspect-square bg-[#FAF9F6] rounded mb-2 overflow-hidden flex items-center justify-center p-2">
-                <img
-                  src={sub.image || '/dummy-product.jpg'}
-                  alt={sub.name}
-                  className="w-full h-full object-contain mix-blend-multiply"
-                  onError={(e) => { (e.target as HTMLImageElement).src = '/dummy-product.jpg'; }}
-                />
-              </div>
-              <div className="text-[11px] text-gray-500 truncate">{sub.brand}</div>
-              <div className="text-xs font-bold text-gray-900 truncate">{sub.name}</div>
-              <div className="text-xs font-semibold text-[#174E37] mt-1">Rs. {sub.price}</div>
-            </Link>
-          ))}
+      {/* Similar products horizontal scroll (Only render if real products exist) */}
+      {similarProducts.length > 0 && (
+        <div className="mt-8 mb-6">
+          <h2 className="text-lg md:text-xl font-bold text-gray-900 mb-3">Similar products</h2>
+          <div className="flex gap-3 overflow-x-auto pb-3 scrollbar-none">
+            {similarProducts.map((sub: any) => (
+              <Link
+                key={sub.id}
+                to={`/product/${sub.slug}`}
+                className="flex-shrink-0 w-36 md:w-44 bg-white border border-gray-200 rounded-lg p-3 hover:shadow-md transition-shadow"
+              >
+                <div className="w-full aspect-square bg-[#FAF9F6] rounded mb-2 overflow-hidden flex items-center justify-center p-2">
+                  <img
+                    src={sub.primaryImage || '/dummy-product.jpg'}
+                    alt={sub.name}
+                    className="w-full h-full object-contain mix-blend-multiply"
+                    onError={(e: React.SyntheticEvent<HTMLImageElement, Event>) => { (e.target as HTMLImageElement).src = '/dummy-product.jpg'; }}
+                  />
+                </div>
+                <div className="text-[11px] text-gray-500 truncate">{sub.brandName || sub.brand || sub.manufacturer}</div>
+                <div className="text-xs font-bold text-gray-900 truncate">{sub.name}</div>
+                <div className="text-xs font-semibold text-[#174E37] mt-1">Rs. {sub.price}</div>
+              </Link>
+            ))}
+          </div>
         </div>
-      </div>
+      )}
 
       {/* Sticky Bottom Action Bar on Mobile (Matching Wireframe M2) */}
-      <div className="md:hidden fixed bottom-14 left-0 right-0 z-30 bg-[#FFFFFF] border-t border-gray-300/80 p-2 shadow-lg">
+      <div className="md:hidden fixed bottom-0 left-0 right-0 z-30 bg-[#FFFFFF] border-gray-300/80 p-2 shadow-lg">
         <div className="grid grid-cols-2 gap-3">
           <button
             type="button"

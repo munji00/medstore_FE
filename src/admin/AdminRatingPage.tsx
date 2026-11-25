@@ -61,8 +61,8 @@ export const AdminRatingPage: React.FC = () => {
   };
 
   // Preview calculation matching Wireframe A5 & MA5
-  const currentRating = product?.rating || 4.5;
-  const currentCount = product?.reviewCount || 120;
+  const currentRating = product?.rating ?? 5.0;
+  const currentCount = product?.reviewCount ?? 0;
   const newCount = currentCount + 1;
   const calculatedRating = Number(((currentRating * currentCount + newRating) / newCount).toFixed(1));
 
@@ -300,7 +300,7 @@ export const AdminRatingPage: React.FC = () => {
           {/* Existing reviews card */}
           <div className="bg-white rounded-xl p-5 border border-gray-200/90 shadow-2xs space-y-3">
             <h2 className="text-sm font-bold text-gray-900">
-              Existing reviews ({product.reviews?.length || 120})
+              Existing reviews ({product.reviews?.length ?? (product.reviewCount ?? 0)})
             </h2>
 
             <div className="space-y-3 max-h-72 overflow-y-auto pr-1">

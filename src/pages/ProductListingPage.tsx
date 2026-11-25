@@ -3,7 +3,6 @@ import { useSearchParams, useNavigate, Link } from 'react-router-dom';
 import { Star, SlidersHorizontal, ChevronDown, Search, X, ArrowUpDown } from 'lucide-react';
 import { api } from '../lib/api';
 import { FilterBottomSheet } from '../components/FilterBottomSheet';
-import { FALLBACK_PRODUCTS } from '../lib/fallbackProducts';
 
 interface ProductListingPageProps {
   onAddToCart: (product: any) => void;
@@ -13,9 +12,9 @@ export const ProductListingPage: React.FC<ProductListingPageProps> = ({ onAddToC
   const [searchParams, setSearchParams] = useSearchParams();
   const navigate = useNavigate();
 
-  const [products, setProducts] = useState<any[]>(FALLBACK_PRODUCTS);
-  const [totalCount, setTotalCount] = useState(FALLBACK_PRODUCTS.length);
-  const [loading, setLoading] = useState(false);
+  const [products, setProducts] = useState<any[]>([]);
+  const [totalCount, setTotalCount] = useState<number>(0);
+  const [loading, setLoading] = useState(true);
   const [hoveredCard, setHoveredCard] = useState<string | null>(null);
   const [isFilterSheetOpen, setIsFilterSheetOpen] = useState(false);
   const [currentPage, setCurrentPage] = useState<number>(() => {
@@ -88,24 +87,27 @@ export const ProductListingPage: React.FC<ProductListingPageProps> = ({ onAddToC
       if (maxPrice < 6000) params.maxPrice = maxPrice.toString();
 
       const res = await api.getProducts(params);
-      if (res && res.success && res.data && res.data.length > 0) {
+      if (res && res.success && Array.isArray(res.data)) {
         setProducts(res.data);
         if (res.meta) {
           setTotalCount(res.meta.total);
-          setTotalPages(res.meta.totalPages || Math.ceil(res.meta.total / 20) || 1);
-        } else if (res.totalCount) {
+          setTotalPages(res.meta.totalPages || (res.meta.total > 0 ? Math.ceil(res.meta.total / 20) : 1));
+        } else if (res.totalCount !== undefined) {
           setTotalCount(res.totalCount);
-          setTotalPages(Math.ceil(res.totalCount / 20) || 1);
+          setTotalPages(res.totalCount > 0 ? Math.ceil(res.totalCount / 20) : 1);
+        } else {
+          setTotalCount(res.data.length);
+          setTotalPages(1);
         }
       } else {
-        setProducts(FALLBACK_PRODUCTS);
-        setTotalCount(FALLBACK_PRODUCTS.length);
+        setProducts([]);
+        setTotalCount(0);
         setTotalPages(1);
       }
     } catch (e) {
-      console.error(e);
-      setProducts(FALLBACK_PRODUCTS);
-      setTotalCount(FALLBACK_PRODUCTS.length);
+      console.error('Error fetching products:', e);
+      setProducts([]);
+      setTotalCount(0);
       setTotalPages(1);
     } finally {
       setLoading(false);
@@ -173,7 +175,7 @@ export const ProductListingPage: React.FC<ProductListingPageProps> = ({ onAddToC
   };
 
   return (
-    <div className="max-w-7xl mx-auto px-4 md:px-8 py-5 pb-24 md:pb-12">
+    <div className="max-w-7xl mx-auto px-4 md:px-8 py-5 pb-10 md:pb-12">
       {/* Search Header Banner if filtering */}
       {searchQuery && (
         <div className="mb-4 p-3 bg-white rounded-lg border border-gray-200 flex items-center justify-between text-sm">
@@ -221,8 +223,8 @@ export const ProductListingPage: React.FC<ProductListingPageProps> = ({ onAddToC
             type="text"
             placeholder="Search medicines, brands..."
             value={mobileSearch}
-            onChange={(e) => setMobileSearch(e.target.value)}
-            className="w-full h-11 bg-white text-gray-900 placeholder-gray-400 rounded-lg pl-9 pr-8 text-xs sm:text-sm border border-gray-300 focus:outline-none focus:ring-1 focus:ring-[#174E37] focus:border-[#174E37] shadow-xs box-border"
+            onChange={(e: React.ChangeEvent<HTMLInputElement>) => setMobileSearch(e.target.value)}
+            className="w-full h-11 bg-white text-gray-900 placeholder-gray-400 rounded-lg pl-9 pr-8 text-sm sm:text-sm border border-gray-300 focus:outline-none focus:ring-1 focus:ring-[#174E37] focus:border-[#174E37] shadow-xs box-border"
           />
           <Search className="w-4 h-4 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
           {mobileSearch && (
@@ -349,7 +351,7 @@ export const ProductListingPage: React.FC<ProductListingPageProps> = ({ onAddToC
               max="6000"
               step="50"
               value={maxPrice}
-              onChange={(e) => handlePriceChange(Number(e.target.value))}
+              onChange={(e: React.ChangeEvent<HTMLInputElement>) => handlePriceChange(Number(e.target.value))}
               className="w-full accent-[#174E37] cursor-pointer"
             />
           </div>
@@ -402,24 +404,24 @@ export const ProductListingPage: React.FC<ProductListingPageProps> = ({ onAddToC
           ) : (
             <>
               {/* Product Grid: 2-column on mobile (M1. Listing.png), 3-col on tablet/desktop */}
-              <div className="grid grid-cols-2 md:grid-cols-3 gap-2 md:gap-5">
+              <div className="grid grid-cols-2 md:grid-cols-3 gap-1.5 md:gap-5">
                 {products.map(product => {
                   return (
                     <div
                       key={product.id}
                       onMouseEnter={() => setHoveredCard(product.id)}
                       onMouseLeave={() => setHoveredCard(null)}
-                      className="bg-white rounded-lg border border-gray-200/90 p-2.5 md:p-4 flex flex-col justify-between hover:shadow-md transition-shadow relative group"
+                      className="bg-white rounded-lg border border-none p-2 md:p-4 flex flex-col justify-between  shadow-xs hover:shadow-lg transition-shadow relative group"
                     >
                       {/* Product Image Link */}
                       <Link to={`/product/${product.slug}`} className="block relative">
                         <div className="w-full aspect-square bg-[#F7F9F6] rounded-md overflow-hidden mb-2 flex items-center justify-center p-2">
                           <img
-                            src="/dummy-product.jpg"
+                            src={product.primaryImage || '/dummy-product.jpg'}
                             alt={product.name}
                             className="w-full h-full object-contain mix-blend-multiply transition-transform duration-300 group-hover:scale-105"
                             loading="lazy"
-                            onError={(e) => { (e.target as HTMLImageElement).src = '/dummy-product.jpg'; }}
+                            onError={(e: React.SyntheticEvent<HTMLImageElement, Event>) => { (e.target as HTMLImageElement).src = '/dummy-product.jpg'; }}
                           />
                         </div>
 
@@ -442,7 +444,7 @@ export const ProductListingPage: React.FC<ProductListingPageProps> = ({ onAddToC
                               />
                             ))}
                           </div>
-                          <span className="text-gray-400 text-[11px]">({product.reviewCount || 120})</span>
+                          <span className="text-gray-400 text-[11px]">({product.reviewCount ?? 0})</span>
                         </div>
 
                         {/* Pricing row */}
@@ -467,7 +469,7 @@ export const ProductListingPage: React.FC<ProductListingPageProps> = ({ onAddToC
                       <button
                         type="button"
                         onClick={() => onAddToCart(product)}
-                        className="w-full py-1.5 md:py-2 bg-[#174E37] hover:bg-[#123E2C] text-white rounded text-xs md:text-sm font-semibold transition-colors flex items-center justify-center shadow-xs"
+                        className="w-full py-2 md:py-2.5 bg-[#174E37] hover:bg-[#123E2C] text-white rounded text-sm md:text-sm font-bold transition-colors flex items-center justify-center shadow-xs"
                       >
                         Add to cart
                       </button>

@@ -168,7 +168,7 @@ export const Navbar: React.FC<NavbarProps> = ({
       </div>
 
       {/* Secondary Categories bar */}
-      <div className="bg-[#FAF9F6] border-b border-gray-200/80 px-4 md:px-8 py-2 text-xs md:text-sm">
+      {/* <div className="bg-[#FAF9F6] border-b border-gray-200/80 px-4 md:px-8 py-2 text-xs md:text-sm">
         <div className="max-w-7xl mx-auto flex items-center gap-5 md:gap-8 overflow-x-auto scrollbar-none font-medium text-gray-800">
           <Link to="/" className="text-[#174E37] font-semibold hover:underline flex-shrink-0">
             All categories
@@ -189,7 +189,7 @@ export const Navbar: React.FC<NavbarProps> = ({
             Consult doctor
           </span>
         </div>
-      </div>
+      </div> */}
     </header>
   );
 };
