@@ -365,5 +365,40 @@ export const api = {
     request<{ success: boolean; data: any }>('/admin/settings', {
       method: 'PUT',
       body: JSON.stringify(data)
+    }),
+  // Banners & Notices (Public)
+  getBanners: () => request<{ success: boolean; data: any[] }>('/banners'),
+  getNotices: () => request<{ success: boolean; data: any[] }>('/notices'),
+  // Banners (Admin)
+  getAdminBanners: () => request<{ success: boolean; data: any[] }>('/admin/banners'),
+  createBanner: (data: any) =>
+    request<{ success: boolean; data: any }>('/admin/banners', {
+      method: 'POST',
+      body: JSON.stringify(data)
+    }),
+  updateBanner: (id: string, data: any) =>
+    request<{ success: boolean; data: any }>(`/admin/banners/${id}`, {
+      method: 'PUT',
+      body: JSON.stringify(data)
+    }),
+  deleteBanner: (id: string) =>
+    request<{ success: boolean; message: string }>(`/admin/banners/${id}`, {
+      method: 'DELETE'
+    }),
+  // Notices (Admin)
+  getAdminNotices: () => request<{ success: boolean; data: any[] }>('/admin/notices'),
+  createNotice: (data: any) =>
+    request<{ success: boolean; data: any }>('/admin/notices', {
+      method: 'POST',
+      body: JSON.stringify(data)
+    }),
+  updateNotice: (id: string, data: any) =>
+    request<{ success: boolean; data: any }>(`/admin/notices/${id}`, {
+      method: 'PUT',
+      body: JSON.stringify(data)
+    }),
+  deleteNotice: (id: string) =>
+    request<{ success: boolean; message: string }>(`/admin/notices/${id}`, {
+      method: 'DELETE'
     })
 };

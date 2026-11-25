@@ -40,12 +40,13 @@ export const MobileDrawer: React.FC<MobileDrawerProps> = ({
       <div className="relative w-4/5 max-w-sm bg-[#174E37] text-white h-full shadow-2xl flex flex-col z-10 overflow-y-auto">
         {/* Header */}
         <div className="p-4 border-b border-emerald-800 flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <div className="w-6 h-6 rounded-full bg-white flex items-center justify-center">
-              <span className="w-2.5 h-2.5 rounded-full bg-[#174E37] transform rotate-45" />
-            </div>
-            <span className="text-xl font-bold tracking-tight">MedStore</span>
-          </div>
+          <Link to="/" onClick={onClose} className="flex items-center">
+            <img
+              src="/SidHerbs.png"
+              alt="SidHerbs"
+              className="h-7 w-auto object-contain bg-white rounded px-2 py-0.5"
+            />
+          </Link>
           <button
             onClick={onClose}
             className="p-1.5 rounded-full hover:bg-emerald-800 text-emerald-100 transition-colors"

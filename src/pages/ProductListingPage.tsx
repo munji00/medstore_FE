@@ -21,6 +21,8 @@ export const ProductListingPage: React.FC<ProductListingPageProps> = ({ onAddToC
     return parseInt(searchParams.get('page') || '1', 10);
   });
   const [totalPages, setTotalPages] = useState<number>(1);
+  const [banners, setBanners] = useState<any[]>([]);
+  const [activeBannerIdx, setActiveBannerIdx] = useState<number>(0);
 
   // Categories list matching M7 wireframe
   const categoriesList = [
@@ -70,6 +72,29 @@ export const ProductListingPage: React.FC<ProductListingPageProps> = ({ onAddToC
   useEffect(() => {
     fetchProducts();
   }, [searchParams, currentPage]);
+
+  useEffect(() => {
+    loadBanners();
+  }, []);
+
+  const loadBanners = async () => {
+    try {
+      const res = await api.getBanners();
+      if (res && res.success && Array.isArray(res.data)) {
+        setBanners(res.data);
+      }
+    } catch {
+      setBanners([]);
+    }
+  };
+
+  useEffect(() => {
+    if (banners.length <= 1) return;
+    const interval = setInterval(() => {
+      setActiveBannerIdx(prev => (prev + 1) % banners.length);
+    }, 5000);
+    return () => clearInterval(interval);
+  }, [banners.length]);
 
   const fetchProducts = async () => {
     setLoading(true);
@@ -175,7 +200,7 @@ export const ProductListingPage: React.FC<ProductListingPageProps> = ({ onAddToC
   };
 
   return (
-    <div className="max-w-7xl mx-auto px-4 md:px-8 py-5 pb-10 md:pb-12">
+    <div className="max-w-7xl mx-auto px-2 md:px-8 py-4 pb-10 md:pb-12">
       {/* Search Header Banner if filtering */}
       {searchQuery && (
         <div className="mb-4 p-3 bg-white rounded-lg border border-gray-200 flex items-center justify-between text-sm">
@@ -274,6 +299,87 @@ export const ProductListingPage: React.FC<ProductListingPageProps> = ({ onAddToC
           )}
         </div>
       </div>
+
+      {/* Promotional Hero Banners for Product Listing */}
+      {banners.length > 0 && !searchQuery && (
+        <div className="mb-6">
+          <div className="relative rounded-lg md:rounded-xl overflow-hidden shadow-2xs border border-gray-200/80 bg-white group">
+            <div className="relative aspect-[7/2] w-full overflow-hidden bg-white">
+              {banners.map((b, idx) => {
+                const content = (
+                  <img
+                    src={b.imageUrl}
+                    alt={b.title}
+                    className={`w-full h-full object-contain transition-opacity duration-700 absolute inset-0 ${
+                      idx === activeBannerIdx ? 'opacity-100 z-10' : 'opacity-0 z-0 pointer-events-none'
+                    }`}
+                    onError={(e) => { (e.target as HTMLImageElement).src = '/dummy-product.jpg'; }}
+                  />
+                );
+
+                if (b.linkUrl) {
+                  const isExternal = b.linkUrl.startsWith('http://') || b.linkUrl.startsWith('https://');
+                  return isExternal ? (
+                    <a
+                      key={b.id}
+                      href={b.linkUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="block w-full h-full"
+                    >
+                      {content}
+                    </a>
+                  ) : (
+                    <Link key={b.id} to={b.linkUrl} className="block w-full h-full">
+                      {content}
+                    </Link>
+                  );
+                }
+                return <div key={b.id} className="w-full h-full">{content}</div>;
+              })}
+            </div>
+
+            {/* Slider controls if multiple banners */}
+            {banners.length > 1 && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => setActiveBannerIdx(prev => (prev === 0 ? banners.length - 1 : prev - 1))}
+                  className="absolute left-2.5 top-1/2 -translate-y-1/2 z-20 w-8 h-8 rounded-full bg-white/90 hover:bg-white text-gray-800 flex items-center justify-center shadow-md opacity-0 group-hover:opacity-100 transition-opacity font-bold"
+                  aria-label="Previous banner"
+                >
+                  ‹
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setActiveBannerIdx(prev => (prev === banners.length - 1 ? 0 : prev + 1))}
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 z-20 w-8 h-8 rounded-full bg-white/90 hover:bg-white text-gray-800 flex items-center justify-center shadow-md opacity-0 group-hover:opacity-100 transition-opacity font-bold"
+                  aria-label="Next banner"
+                >
+                  ›
+                </button>
+              </>
+            )}
+          </div>
+
+          {/* Slider Pagination Dots below the banner so no banner edges or content are obscured */}
+          {banners.length > 1 && (
+            <div className="flex justify-center items-center gap-1.5 mt-2.5">
+              {banners.map((_, i) => (
+                <button
+                  key={i}
+                  type="button"
+                  onClick={() => setActiveBannerIdx(i)}
+                  className={`h-1.5 rounded-full transition-all ${
+                    i === activeBannerIdx ? 'w-5 bg-[#174E37]' : 'w-1.5 bg-gray-300 hover:bg-gray-400'
+                  }`}
+                  aria-label={`Go to slide ${i + 1}`}
+                />
+              ))}
+            </div>
+          )}
+        </div>
+      )}
 
       <div className="grid grid-cols-1 md:grid-cols-4 gap-8 items-start">
         {/* Desktop Left Sidebar Filters (Hidden on Mobile) */}
@@ -411,7 +517,7 @@ export const ProductListingPage: React.FC<ProductListingPageProps> = ({ onAddToC
                       key={product.id}
                       onMouseEnter={() => setHoveredCard(product.id)}
                       onMouseLeave={() => setHoveredCard(null)}
-                      className="bg-white rounded-lg border border-none p-2 md:p-4 flex flex-col justify-between  shadow-xs hover:shadow-lg transition-shadow relative group"
+                      className="bg-white rounded-lg border border-none p-1 md:p-4 flex flex-col justify-between  shadow-xs hover:shadow-lg transition-shadow relative group"
                     >
                       {/* Product Image Link */}
                       <Link to={`/product/${product.slug}`} className="block relative">

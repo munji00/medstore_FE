@@ -10,6 +10,7 @@ import {
   RotateCcw,
   Wrench,
   Settings,
+  Megaphone,
   Search,
   ExternalLink,
   LogOut,
@@ -47,6 +48,7 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({ children }) => {
     { name: 'Orders', path: '/admin/orders', icon: ShoppingCart },
     { name: 'Reviews and ratings', path: '/admin/ratings', icon: Star },
     { name: 'Coupons', path: '/admin/coupons', icon: Ticket },
+    { name: 'Banners & notices', path: '/admin/banners', icon: Megaphone },
     { name: 'Returns', path: '/admin/returns', icon: RotateCcw },
     { name: 'Maintenance', path: '/admin/maintenance', icon: Wrench },
     { name: 'Settings', path: '/admin/settings', icon: Settings }
@@ -59,6 +61,7 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({ children }) => {
     if (p.startsWith('/admin/orders')) return 'Orders';
     if (p.startsWith('/admin/ratings')) return 'Reviews and ratings';
     if (p.startsWith('/admin/coupons')) return 'Coupons';
+    if (p.startsWith('/admin/banners')) return 'Banners & notices';
     if (p.startsWith('/admin/returns')) return 'Returns';
     if (p.startsWith('/admin/maintenance')) return 'Maintenance';
     if (p.startsWith('/admin/settings')) return 'Settings';

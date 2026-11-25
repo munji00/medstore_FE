@@ -179,7 +179,7 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({ cart, onRefreshCart 
   return (
     <div className="min-h-screen bg-[#F0F4EF] pb-24 md:pb-12">
       {/* Mobile-First Header matching M3a, m-checkout-delivery.png, m-checkout-payment.png */}
-      <header className="bg-[#174E37] text-white px-4 md:px-8 py-3.5 sticky top-0 z-40 shadow-sm">
+      <header className="bg-white text-gray-900 border-b border-gray-200/90 px-4 md:px-8 py-2.5 md:py-3 sticky top-0 z-40 shadow-2xs">
         <div className="max-w-4xl mx-auto flex items-center justify-between">
           <button
             type="button"
@@ -187,21 +187,22 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({ cart, onRefreshCart 
               if (currentStep > 1) setCurrentStep((currentStep - 1) as any);
               else navigate('/');
             }}
-            className="flex items-center gap-1.5 text-sm font-semibold hover:text-[#E6ECE4] transition-colors"
+            className="flex items-center gap-1.5 text-sm font-semibold text-gray-700 hover:text-[#174E37] transition-colors"
           >
             <ArrowLeft className="w-4 h-4" />
             <span>Back</span>
           </button>
 
-          <Link to="/" className="flex items-center gap-2">
-            <div className="w-5 h-5 rounded-full bg-white flex items-center justify-center">
-              <span className="w-2 h-2 rounded-full bg-[#174E37] transform rotate-45" />
-            </div>
-            <span className="text-xl font-bold tracking-tight">MedStore</span>
+          <Link to="/" className="flex items-center">
+            <img
+              src="/SidHerbs.png"
+              alt="SidHerbs"
+              className="h-7 sm:h-8 w-auto object-contain"
+            />
           </Link>
 
-          <div className="flex items-center gap-1 text-xs font-semibold text-emerald-200">
-            <ShieldCheck className="w-4 h-4 text-emerald-300" />
+          <div className="flex items-center gap-1 text-xs font-semibold text-emerald-800">
+            <ShieldCheck className="w-4 h-4 text-emerald-700" />
             <span>Secure</span>
           </div>
         </div>
