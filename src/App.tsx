@@ -22,6 +22,8 @@ import { AdminOrdersPage } from './admin/AdminOrdersPage';
 import { AdminRatingPage } from './admin/AdminRatingPage';
 import { AdminCouponsPage } from './admin/AdminCouponsPage';
 import { AdminBannersPage } from './admin/AdminBannersPage';
+import { AdminCategoriesPage } from './admin/AdminCategoriesPage';
+import { AdminCombosPage } from './admin/AdminCombosPage';
 import { AdminReturnsPage } from './admin/AdminReturnsPage';
 import { AdminMaintenancePage } from './admin/AdminMaintenancePage';
 import { AdminSettingsPage } from './admin/AdminSettingsPage';
@@ -149,6 +151,22 @@ const AppContent: React.FC = () => {
             element={
               <AdminLayout>
                 <AdminBannersPage />
+              </AdminLayout>
+            }
+          />
+          <Route
+            path="/admin/categories"
+            element={
+              <AdminLayout>
+                <AdminCategoriesPage />
+              </AdminLayout>
+            }
+          />
+          <Route
+            path="/admin/combos"
+            element={
+              <AdminLayout>
+                <AdminCombosPage />
               </AdminLayout>
             }
           />

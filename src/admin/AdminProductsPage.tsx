@@ -40,6 +40,7 @@ export const AdminProductsPage: React.FC = () => {
   const [editingProduct, setEditingProduct] = useState<any>(null);
   const [modalTab, setModalTab] = useState<'basic' | 'images' | 'details' | 'coupons'>('basic');
   const [availableCoupons, setAvailableCoupons] = useState<any[]>([]);
+  const [availableCategories, setAvailableCategories] = useState<any[]>([]);
 
   // Refs for mobile/desktop file pickers
   const primaryFileInputRef = useRef<HTMLInputElement>(null);
@@ -49,7 +50,8 @@ export const AdminProductsPage: React.FC = () => {
     id: '',
     name: '',
     sku: '',
-    category: 'Diabetes care',
+    categoryId: '',
+    category: '',
     dosageForm: 'Tablets',
     brand: 'AyuLife Labs',
     manufacturer: 'AyuLife Pharmaceuticals Ltd.',
@@ -84,6 +86,12 @@ export const AdminProductsPage: React.FC = () => {
     api.getCoupons().then(res => {
       if (res && res.data) setAvailableCoupons(res.data);
     }).catch(() => {});
+    // Load available categories
+    api.getCategories(true).then(res => {
+      if (res && res.data && Array.isArray(res.data)) {
+        setAvailableCategories(res.data);
+      }
+    }).catch(() => {});
   }, [search, category, status, stock, page]);
 
   const fetchProducts = async () => {
@@ -112,11 +120,14 @@ export const AdminProductsPage: React.FC = () => {
 
   const handleOpenAddModal = () => {
     const newId = `prod_${Date.now()}`;
+    const defaultCat = availableCategories[0];
     setEditingProduct(null);
     setFormData({
       ...defaultFormData,
       id: newId,
-      sku: `MED-${Math.floor(100 + Math.random() * 900)}`
+      sku: `MED-${Math.floor(100 + Math.random() * 900)}`,
+      categoryId: defaultCat?.id || '',
+      category: defaultCat?.name || ''
     });
     setModalTab('basic');
     setIsModalOpen(true);
@@ -142,11 +153,15 @@ export const AdminProductsPage: React.FC = () => {
       secondary = [prod.secondaryImage];
     }
 
+    const catId = prod.categoryId || (typeof prod.category === 'object' ? prod.category?.id : '') || '';
+    const catName = (typeof prod.category === 'object' ? prod.category?.name : prod.category) || '';
+
     setFormData({
       id: prod.id,
       name: prod.name || '',
       sku: prod.sku || '',
-      category: prod.category || 'Diabetes care',
+      categoryId: catId,
+      category: catName,
       dosageForm: prod.dosageForm || 'Tablets',
       brand: prod.brand || 'MedStore Labs',
       manufacturer: prod.manufacturer || 'MedStore Health Technologies Pvt. Ltd.',
@@ -366,10 +381,9 @@ export const AdminProductsPage: React.FC = () => {
             className="p-2 border rounded-lg text-xs font-semibold bg-white"
           >
             <option>All categories</option>
-            <option>Diabetes care</option>
-            <option>Heart health</option>
-            <option>Digestive</option>
-            <option>Pain relief</option>
+            {availableCategories.map(cat => (
+              <option key={cat.id} value={cat.name}>{cat.name}</option>
+            ))}
           </select>
           <select
             value={stock}
@@ -716,18 +730,26 @@ export const AdminProductsPage: React.FC = () => {
                     <div>
                       <label className="block font-bold text-gray-700 mb-1">Category *</label>
                       <select
-                        value={formData.category}
-                        onChange={(e) => setFormData({ ...formData, category: e.target.value })}
+                        value={formData.categoryId || availableCategories.find(c => c.name === formData.category)?.id || ''}
+                        onChange={(e) => {
+                          const selected = availableCategories.find(c => c.id === e.target.value);
+                          setFormData({
+                            ...formData,
+                            categoryId: selected?.id || e.target.value,
+                            category: selected?.name || e.target.value
+                          });
+                        }}
                         className="w-full p-2.5 border border-gray-300 rounded-lg bg-white focus:ring-1 focus:ring-[#174E37] outline-none"
                       >
-                        <option value="Diabetes care">Diabetes care</option>
-                        <option value="Heart health">Heart health</option>
-                        <option value="Digestive">Digestive</option>
-                        <option value="Pain relief">Pain relief</option>
-                        <option value="Immunity">Immunity</option>
-                        <option value="Women's health">Women's health</option>
-                        <option value="Skin care">Skin care</option>
-                        <option value="Fever and cold">Fever and cold</option>
+                        {availableCategories.length === 0 ? (
+                          <option value="">No categories available</option>
+                        ) : (
+                          availableCategories.map(cat => (
+                            <option key={cat.id} value={cat.id}>
+                              {cat.name} {!cat.isActive ? '(Inactive)' : ''}
+                            </option>
+                          ))
+                        )}
                       </select>
                     </div>
                     <div>

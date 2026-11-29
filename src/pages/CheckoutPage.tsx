@@ -678,12 +678,19 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({ cart, onRefreshCart 
           {isSummaryOpen && (
             <div className="p-4 pt-0 border-t border-gray-100 text-xs md:text-sm space-y-2.5">
               <div className="space-y-2 py-2 border-b border-gray-100">
-                {cart?.items?.map((item: any) => (
-                  <div key={item.productId} className="flex justify-between items-center text-gray-700">
-                    <span className="truncate pr-2">{item.product?.name} × {item.quantity}</span>
-                    <span className="font-semibold">Rs. {item.itemTotal}</span>
-                  </div>
-                ))}
+                {cart?.items?.map((item: any) => {
+                  const itemKey = item.comboId ? `${item.productId}_${item.comboId}` : item.productId;
+                  const displayName = item.comboName
+                    ? `${item.product?.name || item.name} (${item.comboName})`
+                    : (item.product?.name || item.name);
+
+                  return (
+                    <div key={itemKey} className="flex justify-between items-center text-gray-700">
+                      <span className="truncate pr-2">{displayName} × {item.quantity}</span>
+                      <span className="font-semibold">Rs. {item.itemTotal}</span>
+                    </div>
+                  );
+                })}
               </div>
 
               <div className="flex justify-between text-gray-600">

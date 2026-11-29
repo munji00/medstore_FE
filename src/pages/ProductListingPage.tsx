@@ -24,16 +24,11 @@ export const ProductListingPage: React.FC<ProductListingPageProps> = ({ onAddToC
   const [banners, setBanners] = useState<any[]>([]);
   const [activeBannerIdx, setActiveBannerIdx] = useState<number>(0);
 
-  // Categories list matching M7 wireframe
-  const categoriesList = [
-    { name: 'Tablets', count: 28 },
-    { name: 'Syrups and juices', count: 76 },
-    { name: 'Powders', count: 57 },
-    { name: 'Combos', count: 102 }
-  ];
+  // Categories list dynamically loaded from database
+  const [categoriesList, setCategoriesList] = useState<{ name: string; count: number }[]>([]);
 
   // Filter states
-  const selectedCategory = searchParams.get('category') || '';
+  const selectedCategories = searchParams.get('category')?.split(',').filter(Boolean) || [];
   const selectedForms = searchParams.get('dosageForm')?.split(',').filter(Boolean) || [];
   const selectedAvailability = searchParams.get('availability') || '';
   const maxPriceParam = searchParams.get('maxPrice') || '6000';
@@ -60,7 +55,7 @@ export const ProductListingPage: React.FC<ProductListingPageProps> = ({ onAddToC
     setSearchParams(newParams);
   };
 
-  const hasActiveFilters = selectedForms.length > 0 || !!selectedAvailability || maxPrice < 6000;
+  const hasActiveFilters = selectedCategories.length > 0 || selectedForms.length > 0 || !!selectedAvailability || maxPrice < 6000;
 
   useEffect(() => {
     const pageFromUrl = parseInt(searchParams.get('page') || '1', 10);
@@ -75,7 +70,24 @@ export const ProductListingPage: React.FC<ProductListingPageProps> = ({ onAddToC
 
   useEffect(() => {
     loadBanners();
+    loadCategories();
   }, []);
+
+  const loadCategories = async () => {
+    try {
+      const res = await api.getCategories();
+      if (res && res.success && Array.isArray(res.data)) {
+        setCategoriesList(
+          res.data.map((cat: any) => ({
+            name: cat.name,
+            count: cat._count?.products ?? cat.productsCount ?? 0
+          }))
+        );
+      }
+    } catch {
+      setCategoriesList([]);
+    }
+  };
 
   const loadBanners = async () => {
     try {
@@ -106,7 +118,7 @@ export const ProductListingPage: React.FC<ProductListingPageProps> = ({ onAddToC
       };
 
       if (searchQuery) params.search = searchQuery;
-      if (selectedCategory) params.category = selectedCategory;
+      if (selectedCategories.length) params.category = selectedCategories.join(',');
       if (selectedForms.length) params.dosageForm = selectedForms.join(',');
       if (selectedAvailability) params.availability = selectedAvailability;
       if (maxPrice < 6000) params.maxPrice = maxPrice.toString();
@@ -146,6 +158,22 @@ export const ProductListingPage: React.FC<ProductListingPageProps> = ({ onAddToC
     newParams.set('page', newPage.toString());
     setSearchParams(newParams);
     window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const handleCategoryToggle = (catName: string) => {
+    const next = selectedCategories.includes(catName)
+      ? selectedCategories.filter(c => c !== catName)
+      : [...selectedCategories, catName];
+
+    const newParams = new URLSearchParams(searchParams);
+    newParams.set('page', '1');
+    setCurrentPage(1);
+    if (next.length) {
+      newParams.set('category', next.join(','));
+    } else {
+      newParams.delete('category');
+    }
+    setSearchParams(newParams);
   };
 
   const handleFormToggle = (formName: string) => {
@@ -406,8 +434,8 @@ export const ProductListingPage: React.FC<ProductListingPageProps> = ({ onAddToC
                   <div className="flex items-center gap-2">
                     <input
                       type="checkbox"
-                      checked={selectedForms.includes(item.name)}
-                      onChange={() => handleFormToggle(item.name)}
+                      checked={selectedCategories.includes(item.name)}
+                      onChange={() => handleCategoryToggle(item.name)}
                       className="rounded border-gray-300 text-[#174E37] focus:ring-[#174E37] w-4 h-4"
                     />
                     <span>{item.name}</span>
@@ -643,8 +671,8 @@ export const ProductListingPage: React.FC<ProductListingPageProps> = ({ onAddToC
         isOpen={isFilterSheetOpen}
         onClose={() => setIsFilterSheetOpen(false)}
         categories={categoriesList}
-        selectedForms={selectedForms}
-        onToggleForm={handleFormToggle}
+        selectedForms={selectedCategories}
+        onToggleForm={handleCategoryToggle}
         selectedAvailability={selectedAvailability}
         onSelectAvailability={handleAvailabilityChange}
         maxPrice={maxPrice}

@@ -4,6 +4,8 @@ import { isAdminLoggedIn, clearAdminToken } from '../lib/api';
 import {
   BarChart3,
   Package,
+  FolderTree,
+  Layers,
   ShoppingCart,
   Star,
   Ticket,
@@ -45,6 +47,8 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({ children }) => {
   const menuItems = [
     { name: 'Dashboard', path: '/admin', icon: BarChart3 },
     { name: 'Products', path: '/admin/products', icon: Package },
+    { name: 'Categories', path: '/admin/categories', icon: FolderTree },
+    { name: 'Combos', path: '/admin/combos', icon: Layers },
     { name: 'Orders', path: '/admin/orders', icon: ShoppingCart },
     { name: 'Reviews and ratings', path: '/admin/ratings', icon: Star },
     { name: 'Coupons', path: '/admin/coupons', icon: Ticket },
@@ -58,6 +62,8 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({ children }) => {
     const p = location.pathname;
     if (p === '/admin') return 'Analytics';
     if (p.startsWith('/admin/products')) return 'Products';
+    if (p.startsWith('/admin/categories')) return 'Categories';
+    if (p.startsWith('/admin/combos')) return 'Combos';
     if (p.startsWith('/admin/orders')) return 'Orders';
     if (p.startsWith('/admin/ratings')) return 'Reviews and ratings';
     if (p.startsWith('/admin/coupons')) return 'Coupons';

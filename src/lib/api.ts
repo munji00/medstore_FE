@@ -81,21 +81,42 @@ async function request<T>(endpoint: string, options: RequestInit = {}): Promise<
 
 export const api = {
   // Catalog
-  getCategories: async () => {
+  getCategories: async (includeHidden: boolean = false) => {
     try {
-      return await request<{ success: boolean; data: any[] }>('/categories');
-    } catch {
-      return {
-        success: true,
-        data: [
-          { id: 'cat_tablets', name: 'Tablets', slug: 'tablets', count: 28 },
-          { id: 'cat_syrups', name: 'Syrups and juices', slug: 'syrups-and-juices', count: 76 },
-          { id: 'cat_powders', name: 'Powders', slug: 'powders', count: 57 },
-          { id: 'cat_combos', name: 'Combos', slug: 'combos', count: 102 }
-        ]
-      };
+      const qs = includeHidden ? '?includeHidden=true' : '';
+      const res = await request<{ success: boolean; data: any[] }>(`/categories${qs}`);
+      if (res && res.success && Array.isArray(res.data)) return res;
+    } catch (e: any) {
+      console.warn('getCategories API error:', e.message);
     }
+    return { success: true, data: [] };
   },
+  getAdminCategories: async () => {
+    try {
+      const res = await request<{ success: boolean; data: any[] }>('/admin/categories?includeHidden=true');
+      if (res && res.success && Array.isArray(res.data)) return res;
+    } catch (e: any) {
+      console.warn('getAdminCategories API error:', e.message);
+    }
+    return { success: true, data: [] };
+  },
+  getCategoryById: (id: string) =>
+    request<{ success: boolean; data: any }>(`/admin/categories/${id}`),
+  createCategory: (data: any) =>
+    request<{ success: boolean; data: any }>('/admin/categories', {
+      method: 'POST',
+      body: JSON.stringify(data)
+    }),
+  updateCategory: (id: string, data: any) =>
+    request<{ success: boolean; data: any }>(`/admin/categories/${id}`, {
+      method: 'PUT',
+      body: JSON.stringify(data)
+    }),
+  deleteCategory: (id: string, reassignTo?: string) =>
+    request<{ success: boolean; message: string; remappedCount?: number }>(
+      `/admin/categories/${id}${reassignTo ? `?reassignTo=${encodeURIComponent(reassignTo)}` : ''}`,
+      { method: 'DELETE' }
+    ),
   getProducts: async (params: Record<string, string> = {}) => {
     try {
       const qs = new URLSearchParams(params).toString();
@@ -156,6 +177,16 @@ export const api = {
     };
   },
   checkDelivery: (id: string, pincode: string) => request<{ success: boolean; data: any }>(`/products/${id}/delivery?pincode=${pincode}`),
+  getProductReviews: (productId: string) => request<{ success: boolean; data: any[] }>(`/reviews/product/${productId}`),
+  submitReview: (data: { productId: string; userName: string; rating: number; text: string; title?: string }) =>
+    request<{ success: boolean; data: any }>('/reviews', {
+      method: 'POST',
+      body: JSON.stringify(data)
+    }),
+  markReviewHelpful: (reviewId: string) =>
+    request<{ success: boolean; data: any }>(`/reviews/${reviewId}/helpful`, {
+      method: 'POST'
+    }),
   searchSuggest: async (q: string) => {
     try {
       const res = await request<{ success: boolean; data: any[] }>(`/search/suggest?q=${encodeURIComponent(q)}`);
@@ -172,13 +203,13 @@ export const api = {
 
   // Cart
   getCart: () => request<{ success: boolean; data: any }>('/cart'),
-  addToCart: (productId: string, quantity: number = 1) =>
+  addToCart: (productId: string, quantity: number = 1, comboId?: string) =>
     request<{ success: boolean; data: any }>('/cart/items', {
       method: 'POST',
-      body: JSON.stringify({ productId, quantity })
+      body: JSON.stringify({ productId, quantity, comboId })
     }),
-  removeFromCart: (productId: string) =>
-    request<{ success: boolean; data: any }>(`/cart/items/${productId}`, {
+  removeFromCart: (productId: string, comboId?: string) =>
+    request<{ success: boolean; data: any }>(`/cart/items/${productId}${comboId ? `?comboId=${comboId}` : ''}`, {
       method: 'DELETE'
     }),
   clearCart: () => request<{ success: boolean; data: any }>('/cart', { method: 'DELETE' }),
@@ -235,6 +266,27 @@ export const api = {
   advanceOrderStatus: (id: string) =>
     request<{ success: boolean; message: string; data: any }>(`/orders/${id}/advance-status`, {
       method: 'POST'
+    }),
+
+  // Combos
+  getCombos: (params: { productId?: string; isActive?: boolean; search?: string } = {}) => {
+    const qs = new URLSearchParams(params as any).toString();
+    return request<{ success: boolean; data: any[] }>(`/combos${qs ? `?${qs}` : ''}`);
+  },
+  getComboById: (id: string) => request<{ success: boolean; data: any }>(`/combos/${id}`),
+  createCombo: (data: any) =>
+    request<{ success: boolean; message: string; data: any }>('/admin/combos', {
+      method: 'POST',
+      body: JSON.stringify(data)
+    }),
+  updateCombo: (id: string, data: any) =>
+    request<{ success: boolean; message: string; data: any }>(`/admin/combos/${id}`, {
+      method: 'PUT',
+      body: JSON.stringify(data)
+    }),
+  deleteCombo: (id: string) =>
+    request<{ success: boolean; message: string }>(`/admin/combos/${id}`, {
+      method: 'DELETE'
     }),
 
   // Returns
