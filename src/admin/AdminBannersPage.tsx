@@ -104,9 +104,21 @@ export const AdminBannersPage: React.FC = () => {
     setIsBannerModalOpen(true);
   };
 
-  const handleBannerImageSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleBannerImageSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
+
+    try {
+      const res = await api.uploadImage(file, 'banner', 'banners');
+      if (res.success && res.url) {
+        setBannerFormData(prev => ({ ...prev, imageUrl: res.url }));
+        e.target.value = '';
+        return;
+      }
+    } catch (err) {
+      console.warn('Direct banner upload failed, falling back to data URL:', err);
+    }
+
     const reader = new FileReader();
     reader.onload = () => {
       if (typeof reader.result === 'string') {

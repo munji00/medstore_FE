@@ -121,9 +121,21 @@ export const AdminCategoriesPage: React.FC = () => {
     }
   };
 
-  const handleImageFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleImageFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
+
+    try {
+      const res = await api.uploadImage(file, `category-${formData.slug || 'cat'}`, 'categories');
+      if (res.success && res.url) {
+        setFormData(prev => ({ ...prev, imageUrl: res.url }));
+        e.target.value = '';
+        return;
+      }
+    } catch (err) {
+      console.warn('Direct category upload failed, falling back to data URL:', err);
+    }
+
     const reader = new FileReader();
     reader.onload = () => {
       if (typeof reader.result === 'string') {

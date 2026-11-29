@@ -16,7 +16,8 @@ import {
   Check,
   ChevronDown,
   Info,
-  FileText
+  FileText,
+  Layers
 } from 'lucide-react';
 import { api } from '../lib/api';
 
@@ -38,9 +39,23 @@ export const AdminProductsPage: React.FC = () => {
   // Add/Edit Modal States
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingProduct, setEditingProduct] = useState<any>(null);
-  const [modalTab, setModalTab] = useState<'basic' | 'images' | 'details' | 'coupons'>('basic');
+  const [modalTab, setModalTab] = useState<'basic' | 'images' | 'details' | 'coupons' | 'combos'>('basic');
   const [availableCoupons, setAvailableCoupons] = useState<any[]>([]);
   const [availableCategories, setAvailableCategories] = useState<any[]>([]);
+
+  // Combos state for currently selected product
+  const [productCombos, setProductCombos] = useState<any[]>([]);
+  const [isCreatingCombo, setIsCreatingCombo] = useState(false);
+  const [newComboData, setNewComboData] = useState({
+    name: 'Pack of 2',
+    quantity: 2,
+    price: 0,
+    mrp: 0,
+    image: '',
+    badge: 'Popular',
+    isActive: true
+  });
+  const comboImageInputRef = useRef<HTMLInputElement>(null);
 
   // Refs for mobile/desktop file pickers
   const primaryFileInputRef = useRef<HTMLInputElement>(null);
@@ -122,6 +137,7 @@ export const AdminProductsPage: React.FC = () => {
     const newId = `prod_${Date.now()}`;
     const defaultCat = availableCategories[0];
     setEditingProduct(null);
+    setProductCombos([]);
     setFormData({
       ...defaultFormData,
       id: newId,
@@ -129,12 +145,31 @@ export const AdminProductsPage: React.FC = () => {
       categoryId: defaultCat?.id || '',
       category: defaultCat?.name || ''
     });
+    setNewComboData({
+      name: 'Pack of 2',
+      quantity: 2,
+      price: Math.round(defaultFormData.price * 2 * 0.9),
+      mrp: defaultFormData.mrp * 2,
+      image: '',
+      badge: 'Popular',
+      isActive: true
+    });
     setModalTab('basic');
     setIsModalOpen(true);
   };
 
   const handleOpenEditModal = (prod: any) => {
     setEditingProduct(prod);
+    fetchProductCombos(prod.id);
+    setNewComboData({
+      name: 'Pack of 2',
+      quantity: 2,
+      price: Math.round((Number(prod.price) || 499) * 2 * 0.9),
+      mrp: Math.round((Number(prod.mrp || prod.price) || 599) * 2),
+      image: '',
+      badge: 'Popular',
+      isActive: true
+    });
 
     // Prepare uses list
     let usesArr: string[] = [];
@@ -236,6 +271,97 @@ export const AdminProductsPage: React.FC = () => {
       ...prev,
       secondaryImages: prev.secondaryImages.filter((_, i) => i !== idx)
     }));
+  };
+
+  const fetchProductCombos = async (prodId: string) => {
+    if (!prodId) return;
+    try {
+      const res = await api.getCombos({ productId: prodId });
+      if (res && res.success && Array.isArray(res.data)) {
+        setProductCombos(res.data);
+      }
+    } catch (e) {
+      console.warn('Could not load combos for product:', e);
+    }
+  };
+
+  const handleComboImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    try {
+      const res = await api.uploadImage(file, `combo-${formData.id || 'prod'}`, 'combos');
+      if (res.success && res.url) {
+        setNewComboData(prev => ({ ...prev, image: res.url }));
+        e.target.value = '';
+        return;
+      }
+    } catch (err) {
+      console.warn('Combo upload failed, using data url fallback:', err);
+    }
+
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === 'string') {
+        setNewComboData(prev => ({ ...prev, image: reader.result as string }));
+      }
+    };
+    reader.readAsDataURL(file);
+    e.target.value = '';
+  };
+
+  const handleSaveNewCombo = async () => {
+    if (!formData.id) {
+      alert('Please save the product basic info first.');
+      return;
+    }
+    if (!newComboData.name.trim()) {
+      alert('Please enter a combo name (e.g. Pack of 2).');
+      return;
+    }
+
+    setIsCreatingCombo(true);
+    try {
+      const qty = Number(newComboData.quantity) || 2;
+      const calculatedPrice = Number(newComboData.price) || Math.round(Number(formData.price) * qty * 0.9);
+      const calculatedMrp = Number(newComboData.mrp) || Math.round(Number(formData.mrp || formData.price) * qty);
+
+      await api.createCombo({
+        ...newComboData,
+        productId: formData.id,
+        quantity: qty,
+        price: calculatedPrice,
+        mrp: calculatedMrp,
+        sortOrder: productCombos.length + 1
+      });
+
+      await fetchProductCombos(formData.id);
+
+      setNewComboData({
+        name: `Pack of ${qty + 1}`,
+        quantity: qty + 1,
+        price: Math.round(Number(formData.price) * (qty + 1) * 0.85),
+        mrp: Math.round(Number(formData.mrp || formData.price) * (qty + 1)),
+        image: '',
+        badge: 'Best Value',
+        isActive: true
+      });
+      alert('Combo pack created successfully and linked to product!');
+    } catch (err: any) {
+      alert(err.message || 'Error creating combo');
+    } finally {
+      setIsCreatingCombo(false);
+    }
+  };
+
+  const handleDeleteCombo = async (comboId: string) => {
+    if (!confirm('Are you sure you want to remove this combo pack?')) return;
+    try {
+      await api.deleteCombo(comboId);
+      await fetchProductCombos(formData.id);
+    } catch (err: any) {
+      alert(err.message || 'Error deleting combo');
+    }
   };
 
   const handleToggleCoupon = (couponCodeOrId: string) => {
@@ -666,6 +792,16 @@ export const AdminProductsPage: React.FC = () => {
                 <Tag className="w-3.5 h-3.5" />
                 <span>Coupons ({formData.attachedCouponIds.length})</span>
               </button>
+              <button
+                type="button"
+                onClick={() => setModalTab('combos')}
+                className={`flex items-center gap-1.5 px-3 py-2 rounded-lg transition-colors whitespace-nowrap ${
+                  modalTab === 'combos' ? 'bg-[#174E37] text-white shadow-xs' : 'text-gray-600 hover:bg-gray-100'
+                }`}
+              >
+                <Layers className="w-3.5 h-3.5" />
+                <span>Combos / Packs ({productCombos.length})</span>
+              </button>
             </div>
 
             {/* Hidden File Pickers for Mobile & Desktop */}
@@ -683,6 +819,13 @@ export const AdminProductsPage: React.FC = () => {
               multiple
               className="hidden"
               onChange={handleSecondaryFilesSelect}
+            />
+            <input
+              ref={comboImageInputRef}
+              type="file"
+              accept="image/*"
+              className="hidden"
+              onChange={handleComboImageUpload}
             />
 
             {/* Modal Body / Form */}
@@ -1169,6 +1312,189 @@ export const AdminProductsPage: React.FC = () => {
                 </div>
               )}
 
+              {/* TAB 5: COMBOS & PACK BUNDLES */}
+              {modalTab === 'combos' && (
+                <div className="space-y-4">
+                  <div className="flex items-center justify-between">
+                    <div>
+                      <h4 className="font-bold text-gray-900 text-sm">Product Combos & Pack Bundles</h4>
+                      <p className="text-xs text-gray-500">
+                        Combos attached to this product appear as quantity bundle options on the product details page.
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => navigate('/admin/combos')}
+                      className="text-xs font-bold text-[#174E37] hover:underline"
+                    >
+                      Open Combos Manager →
+                    </button>
+                  </div>
+
+                  {/* Existing Combos for this product */}
+                  <div className="space-y-2">
+                    <label className="block text-xs font-bold text-gray-700 uppercase tracking-wide">
+                      Active Combos for this Product ({productCombos.length})
+                    </label>
+                    {productCombos.length === 0 ? (
+                      <div className="text-center py-6 px-4 bg-gray-50 rounded-xl border border-dashed border-gray-200 text-gray-500 text-xs">
+                        No custom combos created for this product yet. Add one below to offer bundle savings (e.g. Pack of 2, Pack of 3).
+                      </div>
+                    ) : (
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                        {productCombos.map((combo) => (
+                          <div
+                            key={combo.id}
+                            className="p-3 bg-white border border-gray-200 rounded-xl flex items-center justify-between gap-3 shadow-2xs"
+                          >
+                            <div className="flex items-center gap-2.5 min-w-0">
+                              <img
+                                src={combo.image || formData.primaryImage || '/dummy-product.jpg'}
+                                alt={combo.name}
+                                className="w-12 h-12 object-contain rounded-lg border border-gray-100 bg-gray-50 p-1 flex-shrink-0"
+                                onError={(e) => { (e.target as HTMLImageElement).src = '/dummy-product.jpg'; }}
+                              />
+                              <div className="min-w-0">
+                                <div className="text-xs font-bold text-gray-900 truncate">
+                                  {combo.name}
+                                </div>
+                                <div className="text-xs font-black text-[#174E37] mt-0.5">
+                                  ₹{combo.price}
+                                  {combo.mrp && <span className="text-gray-400 font-normal line-through ml-1 text-[10px]">₹{combo.mrp}</span>}
+                                </div>
+                                <span className="text-[10px] text-gray-500">
+                                  {combo.quantity} units {combo.badge ? `· ${combo.badge}` : ''}
+                                </span>
+                              </div>
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => handleDeleteCombo(combo.id)}
+                              className="p-1.5 text-gray-400 hover:text-red-500 hover:bg-red-50 rounded-lg transition-colors flex-shrink-0"
+                              title="Delete Combo"
+                            >
+                              <Trash2 className="w-4 h-4" />
+                            </button>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Add New Combo Card */}
+                  <div className="p-3.5 bg-gray-50/80 rounded-xl border border-gray-200 space-y-3">
+                    <h5 className="text-xs font-bold text-gray-900 uppercase tracking-wider flex items-center gap-1.5">
+                      <Plus className="w-3.5 h-3.5 text-[#174E37]" />
+                      <span>Create New Combo for this Product</span>
+                    </h5>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                      <div>
+                        <label className="block text-[11px] font-bold text-gray-700 mb-1">Combo Title</label>
+                        <input
+                          type="text"
+                          value={newComboData.name}
+                          onChange={(e) => setNewComboData({ ...newComboData, name: e.target.value })}
+                          placeholder="e.g. Pack of 2"
+                          className="w-full p-2 bg-white border border-gray-300 rounded-lg text-xs outline-none focus:border-[#174E37]"
+                        />
+                      </div>
+
+                      <div>
+                        <label className="block text-[11px] font-bold text-gray-700 mb-1">Total Quantity (Units)</label>
+                        <input
+                          type="number"
+                          min="2"
+                          value={newComboData.quantity}
+                          onChange={(e) => {
+                            const q = Math.max(1, Number(e.target.value) || 2);
+                            setNewComboData({
+                              ...newComboData,
+                              quantity: q,
+                              name: newComboData.name.startsWith('Pack of') ? `Pack of ${q}` : newComboData.name,
+                              price: Math.round(Number(formData.price || 499) * q * 0.9),
+                              mrp: Math.round(Number(formData.mrp || formData.price || 599) * q)
+                            });
+                          }}
+                          className="w-full p-2 bg-white border border-gray-300 rounded-lg text-xs outline-none focus:border-[#174E37]"
+                        />
+                      </div>
+
+                      <div>
+                        <label className="block text-[11px] font-bold text-gray-700 mb-1">Badge Tag</label>
+                        <input
+                          type="text"
+                          value={newComboData.badge}
+                          onChange={(e) => setNewComboData({ ...newComboData, badge: e.target.value })}
+                          placeholder="e.g. Popular, Best Value"
+                          className="w-full p-2 bg-white border border-gray-300 rounded-lg text-xs outline-none focus:border-[#174E37]"
+                        />
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                      <div>
+                        <label className="block text-[11px] font-bold text-gray-700 mb-1">Combo Price (₹)</label>
+                        <input
+                          type="number"
+                          min="0"
+                          value={newComboData.price}
+                          onChange={(e) => setNewComboData({ ...newComboData, price: Number(e.target.value) || 0 })}
+                          className="w-full p-2 bg-white border border-gray-300 rounded-lg text-xs outline-none focus:border-[#174E37]"
+                        />
+                      </div>
+
+                      <div>
+                        <label className="block text-[11px] font-bold text-gray-700 mb-1">Regular MRP (₹)</label>
+                        <input
+                          type="number"
+                          min="0"
+                          value={newComboData.mrp}
+                          onChange={(e) => setNewComboData({ ...newComboData, mrp: Number(e.target.value) || 0 })}
+                          className="w-full p-2 bg-white border border-gray-300 rounded-lg text-xs outline-none focus:border-[#174E37]"
+                        />
+                      </div>
+                    </div>
+
+                    {/* Combo Image Selection (stored in /uploads/combos/) */}
+                    <div>
+                      <label className="block text-[11px] font-bold text-gray-700 mb-1">Combo Image (stored in /uploads/combos/)</label>
+                      <div className="flex items-center gap-3">
+                        <div className="w-14 h-14 bg-white border border-gray-200 rounded-lg p-1 flex items-center justify-center flex-shrink-0 overflow-hidden">
+                          <img
+                            src={newComboData.image || formData.primaryImage || '/dummy-product.jpg'}
+                            alt="Combo preview"
+                            className="w-full h-full object-contain"
+                            onError={(e) => { (e.target as HTMLImageElement).src = '/dummy-product.jpg'; }}
+                          />
+                        </div>
+                        <div className="flex-1 min-w-0">
+                          <button
+                            type="button"
+                            onClick={() => comboImageInputRef.current?.click()}
+                            className="px-3 py-1.5 bg-white border border-gray-300 hover:border-[#174E37] text-gray-700 rounded-lg text-xs font-semibold flex items-center gap-1.5 shadow-2xs transition-colors cursor-pointer"
+                          >
+                            <Upload className="w-3.5 h-3.5" />
+                            <span>Choose Combo Image</span>
+                          </button>
+                          <p className="text-[10px] text-gray-400 mt-1 truncate">
+                            {newComboData.image ? (newComboData.image.startsWith('/uploads/') ? newComboData.image : 'Image selected') : 'Defaults to product primary image if left empty'}
+                          </p>
+                        </div>
+                        <button
+                          type="button"
+                          disabled={isCreatingCombo}
+                          onClick={handleSaveNewCombo}
+                          className="px-4 py-2 bg-[#174E37] hover:bg-[#123E2C] disabled:opacity-50 text-white rounded-lg text-xs font-bold transition-colors shadow-xs flex-shrink-0 cursor-pointer"
+                        >
+                          {isCreatingCombo ? 'Saving...' : '+ Add Combo'}
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              )}
+
               {/* Modal Sticky Footer */}
               <div className="flex items-center justify-between pt-3 border-t border-gray-200 flex-shrink-0">
                 <div className="text-xs text-gray-500 hidden sm:block">
@@ -1176,6 +1502,7 @@ export const AdminProductsPage: React.FC = () => {
                   {modalTab === 'images' && 'Step 2: Primary & up to 4 secondary images'}
                   {modalTab === 'details' && 'Step 3: Description & medical details'}
                   {modalTab === 'coupons' && 'Step 4: Attach applicable coupons'}
+                  {modalTab === 'combos' && 'Step 5: Pack bundles & combo pricing'}
                 </div>
                 <div className="flex items-center gap-2 ml-auto">
                   <button

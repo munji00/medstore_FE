@@ -336,7 +336,7 @@ export const api = {
     request<{ success: boolean; message: string }>(`/admin/products/${id}`, {
       method: 'DELETE'
     }),
-  uploadImage: async (file: File, prefix?: string): Promise<{ success: boolean; url: string }> => {
+  uploadImage: async (file: File, prefix?: string, folder: string = 'products'): Promise<{ success: boolean; url: string }> => {
     return new Promise((resolve) => {
       const reader = new FileReader();
       reader.onload = async () => {
@@ -347,7 +347,8 @@ export const api = {
               data: reader.result,
               fileName: file.name,
               mimeType: file.type || 'image/jpeg',
-              prefix
+              prefix,
+              folder
             })
           });
           if (res && res.url) {
