@@ -564,22 +564,24 @@ export const ProductListingPage: React.FC<ProductListingPageProps> = ({ onAddToC
                           {product.name}
                         </h3>
 
-                        {/* Rating row: 5 full stars */}
-                        <div className="flex items-center gap-1.5 text-[11px] md:text-xs text-gray-600 mb-1.5">
-                          <div className="flex items-center gap-0.5">
-                            {[1, 2, 3, 4, 5].map((starIdx) => (
-                              <Star
-                                key={starIdx}
-                                className={`w-3 md:w-3.5 h-3 md:h-3.5 flex-shrink-0 ${
-                                  starIdx <= Math.round(product.rating ?? 0)
-                                    ? 'fill-amber-400 text-amber-400'
-                                    : 'fill-gray-200 text-gray-300'
-                                }`}
-                              />
-                            ))}
+                        {/* Rating row: show only when reviews are available */}
+                        {(product.reviewCount ?? 0) > 0 && (
+                          <div className="flex items-center gap-1.5 text-[11px] md:text-xs text-gray-600 mb-1.5">
+                            <div className="flex items-center gap-0.5">
+                              {[1, 2, 3, 4, 5].map((starIdx) => (
+                                <Star
+                                  key={starIdx}
+                                  className={`w-3 md:w-3.5 h-3 md:h-3.5 flex-shrink-0 ${
+                                    starIdx <= Math.round(product.rating ?? 0)
+                                      ? 'fill-amber-400 text-amber-400'
+                                      : 'fill-gray-200 text-gray-300'
+                                  }`}
+                                />
+                              ))}
+                            </div>
+                            <span className="text-gray-400 text-[11px]">({product.reviewCount})</span>
                           </div>
-                          <span className="text-gray-400 text-[11px]">({product.reviewCount ?? 0})</span>
-                        </div>
+                        )}
 
                         {/* Pricing row */}
                         <div className="flex items-baseline gap-1.5 md:gap-2 mb-2 md:mb-3">
