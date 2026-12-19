@@ -1,4 +1,10 @@
-const API_BASE = '/api/v1';
+export function resolveApiBase(rawUrl?: string): string {
+  const trimmed = (rawUrl || '').trim().replace(/\/+$/, '');
+  if (!trimmed) return '/api/v1';
+  return trimmed.endsWith('/api/v1') ? trimmed : `${trimmed}/api/v1`;
+}
+
+const API_BASE = resolveApiBase(import.meta.env.VITE_API_URL);
 
 // Session management
 export function getCartId(): string {
@@ -72,9 +78,9 @@ async function request<T>(endpoint: string, options: RequestInit = {}): Promise<
     headers
   });
 
-  const json = await res.json();
+  const json = await res.json().catch(() => null);
   if (!res.ok) {
-    throw new Error(json.message || 'API request failed');
+    throw new Error(json?.message || json?.error?.message || `API request failed (${res.status})`);
   }
   return json;
 }
@@ -366,9 +372,10 @@ export const api = {
     });
   },
   exportProductsCSV: async () => {
+    const token = getAdminToken() || getAuthToken();
     const res = await fetch(`${API_BASE}/admin/products/export`, {
       headers: {
-        ...(getAuthToken() ? { Authorization: `Bearer ${getAuthToken()}` } : {})
+        ...(token ? { Authorization: `Bearer ${token}` } : {})
       }
     });
     return res.text();

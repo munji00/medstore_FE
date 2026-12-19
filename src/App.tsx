@@ -1,36 +1,48 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, lazy, Suspense } from 'react';
 import { BrowserRouter, Routes, Route, useLocation } from 'react-router-dom';
 import { Navbar } from './components/Navbar';
 import { Footer } from './components/Footer';
 import { MobileBottomNav } from './components/MobileBottomNav';
 import { CartDrawer } from './components/CartDrawer';
 import { ProductListingPage } from './pages/ProductListingPage';
-import { ProductDetailPage } from './pages/ProductDetailPage';
-import { CheckoutPage } from './pages/CheckoutPage';
-import { ShiprocketReturnPage } from './pages/ShiprocketReturnPage';
-import { OrderTrackingPage } from './pages/OrderTrackingPage';
-import { OrdersListPage } from './pages/OrdersListPage';
-import { PaymentFailedPage } from './pages/PaymentFailedPage';
-import { NotFoundPage } from './pages/NotFoundPage';
-import { AccountPage } from './pages/AccountPage';
-
-// Admin imports
-import { AdminLayout } from './admin/AdminLayout';
-import { AdminLoginPage } from './admin/AdminLoginPage';
-import { AdminAnalyticsPage } from './admin/AdminAnalyticsPage';
-import { AdminProductsPage } from './admin/AdminProductsPage';
-import { AdminOrdersPage } from './admin/AdminOrdersPage';
-import { AdminRatingPage } from './admin/AdminRatingPage';
-import { AdminCouponsPage } from './admin/AdminCouponsPage';
-import { AdminBannersPage } from './admin/AdminBannersPage';
-import { AdminCategoriesPage } from './admin/AdminCategoriesPage';
-import { AdminCombosPage } from './admin/AdminCombosPage';
-import { AdminReturnsPage } from './admin/AdminReturnsPage';
-import { AdminMaintenancePage } from './admin/AdminMaintenancePage';
-import { AdminSettingsPage } from './admin/AdminSettingsPage';
 
 import { api } from './lib/api';
 import { loadShiprocketAssets } from './lib/shiprocket';
+
+function lazyPage<T extends Record<string, React.ComponentType<any>>, K extends keyof T>(
+  loader: () => Promise<T>,
+  exportName: K
+) {
+  return lazy(async () => {
+    const mod = await loader();
+    return { default: mod[exportName] };
+  });
+}
+
+// Lazy-loaded customer pages
+const ProductDetailPage = lazyPage(() => import('./pages/ProductDetailPage'), 'ProductDetailPage');
+const CheckoutPage = lazyPage(() => import('./pages/CheckoutPage'), 'CheckoutPage');
+const ShiprocketReturnPage = lazyPage(() => import('./pages/ShiprocketReturnPage'), 'ShiprocketReturnPage');
+const OrderTrackingPage = lazyPage(() => import('./pages/OrderTrackingPage'), 'OrderTrackingPage');
+const OrdersListPage = lazyPage(() => import('./pages/OrdersListPage'), 'OrdersListPage');
+const PaymentFailedPage = lazyPage(() => import('./pages/PaymentFailedPage'), 'PaymentFailedPage');
+const NotFoundPage = lazyPage(() => import('./pages/NotFoundPage'), 'NotFoundPage');
+const AccountPage = lazyPage(() => import('./pages/AccountPage'), 'AccountPage');
+
+// Lazy-loaded admin pages
+const AdminLayout = lazyPage(() => import('./admin/AdminLayout'), 'AdminLayout');
+const AdminLoginPage = lazyPage(() => import('./admin/AdminLoginPage'), 'AdminLoginPage');
+const AdminAnalyticsPage = lazyPage(() => import('./admin/AdminAnalyticsPage'), 'AdminAnalyticsPage');
+const AdminProductsPage = lazyPage(() => import('./admin/AdminProductsPage'), 'AdminProductsPage');
+const AdminOrdersPage = lazyPage(() => import('./admin/AdminOrdersPage'), 'AdminOrdersPage');
+const AdminRatingPage = lazyPage(() => import('./admin/AdminRatingPage'), 'AdminRatingPage');
+const AdminCouponsPage = lazyPage(() => import('./admin/AdminCouponsPage'), 'AdminCouponsPage');
+const AdminBannersPage = lazyPage(() => import('./admin/AdminBannersPage'), 'AdminBannersPage');
+const AdminCategoriesPage = lazyPage(() => import('./admin/AdminCategoriesPage'), 'AdminCategoriesPage');
+const AdminCombosPage = lazyPage(() => import('./admin/AdminCombosPage'), 'AdminCombosPage');
+const AdminReturnsPage = lazyPage(() => import('./admin/AdminReturnsPage'), 'AdminReturnsPage');
+const AdminMaintenancePage = lazyPage(() => import('./admin/AdminMaintenancePage'), 'AdminMaintenancePage');
+const AdminSettingsPage = lazyPage(() => import('./admin/AdminSettingsPage'), 'AdminSettingsPage');
 
 const AppContent: React.FC = () => {
   const location = useLocation();
@@ -87,7 +99,14 @@ const AppContent: React.FC = () => {
 
       {/* Main Routes */}
       <div className="flex-1">
-        <Routes>
+        <Suspense
+          fallback={
+            <div className="min-h-[50vh] flex items-center justify-center text-sm font-medium text-gray-500">
+              Loading...
+            </div>
+          }
+        >
+          <Routes>
           {/* Customer Storefront Routes */}
           <Route
             path="/"
@@ -204,9 +223,10 @@ const AppContent: React.FC = () => {
             }
           />
 
-          {/* Catch-all 404 */}
-          <Route path="*" element={<NotFoundPage />} />
-        </Routes>
+            {/* Catch-all 404 */}
+            <Route path="*" element={<NotFoundPage />} />
+          </Routes>
+        </Suspense>
       </div>
 
       {/* Show Footer on storefront pages */}

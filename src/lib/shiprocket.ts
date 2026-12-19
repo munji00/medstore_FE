@@ -28,15 +28,23 @@ const DEFAULT_ASSETS = {
 
 let loadPromise: Promise<boolean> | null = null;
 
-export function getShiprocketAssetUrls() {
-  const envMode = (import.meta.env.VITE_SHIPROCKET_ENV || 'staging').toLowerCase() === 'production'
-    ? 'production'
-    : 'staging';
+export function getShiprocketAssetUrls(modeOverride?: string) {
+  const rawMode = (modeOverride || import.meta.env.VITE_SHIPROCKET_ENV || 'staging').toLowerCase();
+  const envMode = rawMode === 'production' ? 'production' : 'staging';
+
+  const modeJs = envMode === 'production'
+    ? import.meta.env.VITE_SHIPROCKET_PROD_SCRIPT_URL
+    : import.meta.env.VITE_SHIPROCKET_STAGING_SCRIPT_URL;
+  const modeCss = envMode === 'production'
+    ? import.meta.env.VITE_SHIPROCKET_PROD_CSS_URL
+    : import.meta.env.VITE_SHIPROCKET_STAGING_CSS_URL;
 
   return {
     env: envMode,
-    js: import.meta.env.VITE_SHIPROCKET_SCRIPT_URL || DEFAULT_ASSETS[envMode].js,
-    css: import.meta.env.VITE_SHIPROCKET_CSS_URL || DEFAULT_ASSETS[envMode].css
+    js: import.meta.env.VITE_SHIPROCKET_SCRIPT_URL || modeJs || DEFAULT_ASSETS[envMode].js,
+    css: import.meta.env.VITE_SHIPROCKET_CSS_URL || modeCss || DEFAULT_ASSETS[envMode].css,
+    hasExplicitJs: Boolean(import.meta.env.VITE_SHIPROCKET_SCRIPT_URL || modeJs),
+    hasExplicitCss: Boolean(import.meta.env.VITE_SHIPROCKET_CSS_URL || modeCss)
   };
 }
 
@@ -53,7 +61,9 @@ export async function loadShiprocketAssets(): Promise<boolean> {
 
   loadPromise = (async () => {
     try {
-      let { js, css } = getShiprocketAssetUrls();
+      const initial = getShiprocketAssetUrls();
+      let js = initial.js;
+      let css = initial.css;
 
       // Check backend config as well (ensures frontend & backend stay aligned on staging vs prod)
       try {
@@ -62,12 +72,11 @@ export async function loadShiprocketAssets(): Promise<boolean> {
           if (cfg.data.enabled === false) {
             return false;
           }
-          if (!import.meta.env.VITE_SHIPROCKET_SCRIPT_URL && cfg.data.scriptUrl) {
-            js = cfg.data.scriptUrl;
-          }
-          if (!import.meta.env.VITE_SHIPROCKET_CSS_URL && cfg.data.cssUrl) {
-            css = cfg.data.cssUrl;
-          }
+          const resolved = import.meta.env.VITE_SHIPROCKET_ENV
+            ? initial
+            : getShiprocketAssetUrls(cfg.data.env);
+          js = resolved.hasExplicitJs ? resolved.js : (cfg.data.scriptUrl || resolved.js);
+          css = resolved.hasExplicitCss ? resolved.css : (cfg.data.cssUrl || resolved.css);
         }
       } catch {
         // Ignore config check errors and rely on env URLs
