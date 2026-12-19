@@ -5,6 +5,39 @@ export function resolveApiBase(rawUrl?: string): string {
 }
 
 const API_BASE = resolveApiBase(import.meta.env.VITE_API_URL);
+export const API_ORIGIN = API_BASE.startsWith('http') ? new URL(API_BASE).origin : '';
+
+export function resolveAssetUrl(url?: string | null): string {
+  if (!url) return '/dummy-product.jpg';
+  if (API_ORIGIN && url.startsWith('/uploads/')) {
+    return `${API_ORIGIN}${url}`;
+  }
+  return url;
+}
+
+function mapUploadStrings(value: unknown, mode: 'resolve' | 'strip'): any {
+  if (!API_ORIGIN || value == null) return value;
+  if (typeof value === 'string') {
+    if (mode === 'resolve' && value.startsWith('/uploads/')) {
+      return `${API_ORIGIN}${value}`;
+    }
+    if (mode === 'strip' && value.startsWith(`${API_ORIGIN}/uploads/`)) {
+      return value.slice(API_ORIGIN.length);
+    }
+    return value;
+  }
+  if (Array.isArray(value)) {
+    return value.map((item) => mapUploadStrings(item, mode));
+  }
+  if (typeof value === 'object') {
+    const out: Record<string, any> = {};
+    for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
+      out[k] = mapUploadStrings(v, mode);
+    }
+    return out;
+  }
+  return value;
+}
 
 // Session management
 export function getCartId(): string {
@@ -73,8 +106,16 @@ async function request<T>(endpoint: string, options: RequestInit = {}): Promise<
     headers['x-user-id'] = user.id;
   }
 
+  let body = options.body;
+  if (API_ORIGIN && typeof body === 'string') {
+    try {
+      body = JSON.stringify(mapUploadStrings(JSON.parse(body), 'strip'));
+    } catch {}
+  }
+
   const res = await fetch(`${API_BASE}${endpoint}`, {
     ...options,
+    body,
     headers
   });
 
@@ -82,7 +123,7 @@ async function request<T>(endpoint: string, options: RequestInit = {}): Promise<
   if (!res.ok) {
     throw new Error(json?.message || json?.error?.message || `API request failed (${res.status})`);
   }
-  return json;
+  return mapUploadStrings(json, 'resolve');
 }
 
 export const api = {
