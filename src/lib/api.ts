@@ -453,5 +453,31 @@ export const api = {
   deleteNotice: (id: string) =>
     request<{ success: boolean; message: string }>(`/admin/notices/${id}`, {
       method: 'DELETE'
+    }),
+
+  // Shiprocket Checkout (Fastrr)
+  getShiprocketConfig: () =>
+    request<{ success: boolean; data: { enabled: boolean; env: string; scriptUrl: string; cssUrl: string } }>('/shiprocket/config'),
+  createShiprocketCheckoutToken: (payload: { productId?: string; comboId?: string; quantity?: number; redirectUrl?: string } = {}) =>
+    request<{ success: boolean; data: { token: string; expiresAt: string; shiprocketOrderId: string; fallbackUrl: string; redirectUrl: string } }>(
+      '/shiprocket/checkout-token',
+      {
+        method: 'POST',
+        body: JSON.stringify(payload)
+      }
+    ),
+  verifyShiprocketOrder: (oid: string) =>
+    request<{ success: boolean; data: { verifiedStatus: string; order: any; message: string } }>(
+      `/shiprocket/orders/verify?oid=${encodeURIComponent(oid)}`
+    ),
+  adminInitiateShiprocketRefund: (data: { orderId: string; amount: number; reason?: string; idempotencyKey?: string }) =>
+    request<{ success: boolean; message: string; data: any }>('/admin/shiprocket/refunds/initiate', {
+      method: 'POST',
+      body: JSON.stringify(data)
+    }),
+  adminReconcileShiprocketOrders: (data: { startDate?: string; endDate?: string; status?: 'SUCCESS' | 'INITIATED' } = {}) =>
+    request<{ success: boolean; message: string; data: { checked: number; synced: number } }>('/admin/shiprocket/orders/reconcile', {
+      method: 'POST',
+      body: JSON.stringify(data)
     })
 };

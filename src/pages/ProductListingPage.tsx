@@ -571,7 +571,7 @@ export const ProductListingPage: React.FC<ProductListingPageProps> = ({ onAddToC
                               <Star
                                 key={starIdx}
                                 className={`w-3 md:w-3.5 h-3 md:h-3.5 flex-shrink-0 ${
-                                  starIdx <= Math.round(product.rating || 4.5)
+                                  starIdx <= Math.round(product.rating ?? 0)
                                     ? 'fill-amber-400 text-amber-400'
                                     : 'fill-gray-200 text-gray-300'
                                 }`}

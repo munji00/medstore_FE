@@ -28,9 +28,10 @@ import {
   X
 } from 'lucide-react';
 import { api } from '../lib/api';
+import { launchShiprocketCheckout } from '../lib/shiprocket';
 
 interface ProductDetailPageProps {
-  onAddToCart: (product: any, quantity: number) => void;
+  onAddToCart: (product: any, quantity: number, comboId?: string) => void;
 }
 
 export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({ onAddToCart }) => {
@@ -282,26 +283,30 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({ onAddToCar
 
   const handleAddToCart = async () => {
     if (selectedCombo) {
-      try {
-        await api.addToCart(product.id, quantity, selectedCombo.id);
-        onAddToCart({
-          ...product,
-          price: selectedCombo.price,
-          mrp: selectedCombo.mrp || (product.mrp * selectedCombo.quantity),
-          primaryImage: selectedCombo.image || product.primaryImage,
-          name: `${product.name} (${selectedCombo.name})`
-        }, quantity);
-      } catch (err: any) {
-        alert(err.message || 'Failed to add combo to cart');
-      }
+      onAddToCart({
+        ...product,
+        price: selectedCombo.price,
+        mrp: selectedCombo.mrp || (product.mrp * selectedCombo.quantity),
+        primaryImage: selectedCombo.image || product.primaryImage,
+        name: `${product.name} (${selectedCombo.name})`
+      }, quantity, selectedCombo.id);
     } else {
       onAddToCart(product, quantity);
     }
   };
 
-  const handleBuyNow = async () => {
-    await handleAddToCart();
-    navigate('/checkout');
+  const handleBuyNow = async (e?: React.MouseEvent) => {
+    const launched = await launchShiprocketCheckout({
+      event: e,
+      productId: product.id,
+      comboId: selectedCombo?.id,
+      quantity,
+      onFallback: async () => {
+        await handleAddToCart();
+        navigate('/checkout');
+      }
+    });
+    if (launched) return;
   };
 
   // Review filtering & stats
@@ -318,8 +323,8 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({ onAddToCar
     percentage: reviews.length > 0 ? Math.round((reviews.filter(r => Math.round(r.rating) === stars).length / reviews.length) * 100) : 0
   }));
 
-  const averageRating = product.rating || 5.0;
-  const totalReviewsCount = product.reviewCount || reviews.length || 0;
+  const averageRating = product.rating ?? 0;
+  const totalReviewsCount = product.reviewCount ?? reviews.length ?? 0;
 
   return (
     <div className="max-w-7xl mx-auto px-3 md:px-8 py-4 md:py-6 pb-28 md:pb-16 bg-[#FAF9F6]">
@@ -1026,7 +1031,7 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({ onAddToCar
 
       {/* 6. Reviews & Rating System (Focus #4: Matching Reference Screenshot) */}
       <section id="reviews-section" className="mb-14 scroll-mt-20">
-        <div className="bg-white rounded-2xl border border-gray-200/90 p-6 md:p-8 shadow-2xs space-y-6">
+        <div className="bg-white rounded-2xl border border-gray-200/90 p-3 md:p-8 shadow-2xs space-y-6">
           <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-6 border-b border-gray-100">
             <div>
               <span className="text-xs font-bold text-[#174E37] uppercase tracking-wider flex items-center gap-1">

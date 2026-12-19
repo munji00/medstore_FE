@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { X, Trash2, Plus, Minus, Tag, ArrowRight, Truck, ShieldCheck, ShoppingBag } from 'lucide-react';
 import { api } from '../lib/api';
+import { launchShiprocketCheckout } from '../lib/shiprocket';
 
 interface CartDrawerProps {
   isOpen: boolean;
@@ -20,6 +21,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
   const [couponInput, setCouponInput] = useState('');
   const [couponError, setCouponError] = useState('');
   const [isApplying, setIsApplying] = useState(false);
+  const [isLaunchingCheckout, setIsLaunchingCheckout] = useState(false);
 
   if (!isOpen) return null;
 
@@ -360,13 +362,27 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
               {/* Checkout CTA */}
               <button
                 type="button"
-                onClick={() => {
-                  onClose();
-                  navigate('/checkout');
+                disabled={isLaunchingCheckout}
+                onClick={async (e) => {
+                  setIsLaunchingCheckout(true);
+                  try {
+                    const launched = await launchShiprocketCheckout({
+                      event: e,
+                      onFallback: () => {
+                        onClose();
+                        navigate('/checkout');
+                      }
+                    });
+                    if (launched) {
+                      onClose();
+                    }
+                  } finally {
+                    setIsLaunchingCheckout(false);
+                  }
                 }}
-                className="w-full bg-[#174E37] hover:bg-[#123E2C] active:scale-[0.99] text-white py-3.5 px-4 rounded-xl font-bold text-sm sm:text-base flex items-center justify-center gap-2 shadow-lg shadow-emerald-950/15 transition-all cursor-pointer"
+                className="w-full bg-[#174E37] hover:bg-[#123E2C] disabled:opacity-70 active:scale-[0.99] text-white py-3.5 px-4 rounded-xl font-bold text-sm sm:text-base flex items-center justify-center gap-2 shadow-lg shadow-emerald-950/15 transition-all cursor-pointer"
               >
-                <span>Proceed to Checkout</span>
+                <span>{isLaunchingCheckout ? 'Launching Checkout...' : 'Proceed to Checkout'}</span>
                 <ArrowRight className="w-4.5 h-4.5" />
               </button>
 

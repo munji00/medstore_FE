@@ -11,7 +11,6 @@ import {
   Trash2,
   X,
   Image as ImageIcon,
-  UploadCloud,
   Tag,
   Check,
   ChevronDown,
@@ -617,7 +616,7 @@ export const AdminProductsPage: React.FC = () => {
                   </button>
                   <button
                     type="button"
-                    onClick={() => navigate('/admin/ratings')}
+                    onClick={() => navigate(`/admin/ratings?productId=${prod.id}`)}
                     className="py-1.5 border border-gray-300 rounded-lg text-xs font-bold text-gray-700 hover:bg-gray-50 text-center"
                   >
                     Rating
@@ -701,7 +700,7 @@ export const AdminProductsPage: React.FC = () => {
                     {prod.stock}
                   </span>
                 </td>
-                <td className="p-3 text-gray-700">★ {prod.rating}</td>
+                <td className="p-3 text-gray-700">★ {prod.rating ?? 0} ({prod.reviewCount ?? 0})</td>
                 <td className="p-3">
                   <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-gray-100 text-gray-800">
                     {prod.status}
@@ -713,6 +712,12 @@ export const AdminProductsPage: React.FC = () => {
                     className="text-xs text-[#174E37] hover:underline font-bold"
                   >
                     Edit
+                  </button>
+                  <button
+                    onClick={() => navigate(`/admin/ratings?productId=${prod.id}`)}
+                    className="text-xs text-amber-700 hover:underline font-bold"
+                  >
+                    Rating
                   </button>
                   <button
                     onClick={() => handleToggleHide(prod)}
@@ -729,29 +734,29 @@ export const AdminProductsPage: React.FC = () => {
 
       {/* Add / Edit Modal */}
       {isModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-3 md:p-6 bg-black/60 backdrop-blur-xs">
-          <div className="bg-white rounded-2xl max-w-2xl w-full p-4 md:p-6 shadow-2xl max-h-[92vh] flex flex-col">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-2.5 sm:p-6 bg-black/60 backdrop-blur-xs">
+          <div className="bg-white rounded-2xl max-w-2xl w-full shadow-2xl max-h-[92vh] flex flex-col overflow-hidden">
             {/* Modal Header */}
-            <div className="flex items-center justify-between pb-3 border-b border-gray-200 flex-shrink-0">
-              <div>
-                <h3 className="font-extrabold text-base md:text-lg text-gray-900">
+            <div className="flex items-center justify-between px-4 sm:px-6 pt-4 pb-3 border-b border-gray-200 flex-shrink-0">
+              <div className="min-w-0 pr-2">
+                <h3 className="font-extrabold text-base md:text-lg text-gray-900 truncate">
                   {editingProduct ? 'Edit Product' : 'Add New Product'}
                 </h3>
-                <p className="text-[11px] md:text-xs text-gray-500">
-                  {editingProduct ? `SKU: ${formData.sku}` : 'Fill in comprehensive product details and media'}
+                <p className="text-[11px] md:text-xs text-gray-500 truncate">
+                  {editingProduct ? `SKU: ${formData.sku}` : 'Fill in product details and media'}
                 </p>
               </div>
               <button
                 type="button"
                 onClick={() => setIsModalOpen(false)}
-                className="p-1.5 text-gray-400 hover:text-gray-700 hover:bg-gray-100 rounded-lg transition-colors"
+                className="p-1.5 text-gray-400 hover:text-gray-700 hover:bg-gray-100 rounded-lg transition-colors flex-shrink-0"
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
 
             {/* Modal Tabs Navigation */}
-            <div className="flex items-center gap-1.5 overflow-x-auto py-2.5 scrollbar-none border-b border-gray-100 text-xs font-bold flex-shrink-0">
+            <div className="flex items-center gap-1.5 overflow-x-auto px-4 sm:px-6 py-2.5 scrollbar-none border-b border-gray-100 bg-gray-50/40 text-xs font-bold flex-shrink-0">
               <button
                 type="button"
                 onClick={() => setModalTab('basic')}
@@ -829,7 +834,8 @@ export const AdminProductsPage: React.FC = () => {
             />
 
             {/* Modal Body / Form */}
-            <form onSubmit={handleSaveProduct} className="flex-1 overflow-y-auto py-3 space-y-4 text-xs md:text-sm">
+            <form onSubmit={handleSaveProduct} className="flex-1 flex flex-col min-h-0 overflow-hidden text-xs md:text-sm">
+              <div className="flex-1 overflow-y-auto px-4 sm:px-6 py-4 space-y-4">
               {/* TAB 1: BASIC INFORMATION & PRICING */}
               {modalTab === 'basic' && (
                 <div className="space-y-3.5">
@@ -1020,52 +1026,56 @@ export const AdminProductsPage: React.FC = () => {
               {/* TAB 2: IMAGES (MOBILE UPLOAD & GALLERY) */}
               {modalTab === 'images' && (
                 <div className="space-y-5">
-                  {/* Primary Image Upload */}
-                  <div className="bg-gray-50/80 p-3.5 rounded-xl border border-gray-200">
-                    <div className="flex items-center justify-between mb-2">
+                  {/* Primary Image Upload (Clean grid matching Secondary layout) */}
+                  <div className="bg-gray-50/80 p-3.5 sm:p-4 rounded-xl border border-gray-200">
+                    <div className="flex items-center justify-between gap-2 mb-1.5">
                       <label className="font-bold text-gray-900 flex items-center gap-1.5">
-                        <ImageIcon className="w-4 h-4 text-[#174E37]" />
+                        <ImageIcon className="w-4 h-4 text-[#174E37] flex-shrink-0" />
                         <span>Primary Display Image *</span>
                       </label>
-                      <span className="text-[11px] text-gray-500 font-medium">Main product listing card image</span>
+                      <span className="text-[11px] font-bold text-[#174E37] bg-emerald-100 px-2.5 py-0.5 rounded-full flex-shrink-0">
+                        {formData.primaryImage && formData.primaryImage !== '/dummy-product.jpg' ? 'Selected' : 'Required'}
+                      </span>
                     </div>
 
-                    <div className="flex items-center gap-4">
-                      {/* Image Preview Box */}
-                      <div className="w-24 h-24 sm:w-28 sm:h-28 rounded-lg bg-white border-2 border-dashed border-gray-300 flex items-center justify-center overflow-hidden flex-shrink-0 relative group p-1">
-                        <img
-                          src={formData.primaryImage || '/dummy-product.jpg'}
-                          alt="Primary preview"
-                          className="w-full h-full object-contain mix-blend-multiply"
-                          onError={(e) => { (e.target as HTMLImageElement).src = '/dummy-product.jpg'; }}
-                        />
-                      </div>
+                    <p className="text-[11px] text-gray-500 mb-3">
+                      Main cover image shown on listing cards and product detail hero.
+                    </p>
 
-                      {/* Action buttons */}
-                      <div className="space-y-2 flex-1">
-                        <div className="flex flex-wrap gap-2">
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                      {formData.primaryImage && formData.primaryImage !== '/dummy-product.jpg' && (
+                        <div className="relative aspect-square rounded-lg bg-white border border-gray-300 p-1 flex items-center justify-center overflow-hidden group shadow-xs">
+                          <img
+                            src={formData.primaryImage}
+                            alt="Primary preview"
+                            className="w-full h-full object-contain mix-blend-multiply"
+                            onError={(e) => { (e.target as HTMLImageElement).src = '/dummy-product.jpg'; }}
+                          />
                           <button
                             type="button"
-                            onClick={() => primaryFileInputRef.current?.click()}
-                            className="flex items-center gap-1.5 px-3 py-2 bg-[#174E37] text-white rounded-lg text-xs font-bold hover:bg-[#123E2C] transition-colors shadow-xs"
+                            onClick={() => setFormData({ ...formData, primaryImage: '/dummy-product.jpg' })}
+                            className="absolute top-1 right-1 p-1 bg-red-600 hover:bg-red-700 text-white rounded-full shadow-md transition-transform group-hover:scale-105"
+                            title="Remove primary image"
                           >
-                            <UploadCloud className="w-4 h-4" />
-                            <span>Select from Device / Mobile</span>
+                            <X className="w-3.5 h-3.5" />
                           </button>
-                          {formData.primaryImage !== '/dummy-product.jpg' && (
-                            <button
-                              type="button"
-                              onClick={() => setFormData({ ...formData, primaryImage: '/dummy-product.jpg' })}
-                              className="px-3 py-2 border border-gray-300 text-gray-700 rounded-lg text-xs font-semibold hover:bg-white"
-                            >
-                              Reset
-                            </button>
-                          )}
+                          <span className="absolute bottom-1 left-1 bg-black/60 text-white text-[9px] px-1.5 py-0.5 rounded">
+                            Primary
+                          </span>
                         </div>
-                        <p className="text-[11px] text-gray-500 leading-tight">
-                          Tap to select photo directly from your mobile camera or gallery. Supports JPG, PNG, WEBP.
-                        </p>
-                      </div>
+                      )}
+
+                      <button
+                        type="button"
+                        onClick={() => primaryFileInputRef.current?.click()}
+                        className="aspect-square rounded-lg border-2 border-dashed border-[#174E37]/50 hover:border-[#174E37] bg-white hover:bg-emerald-50/50 flex flex-col items-center justify-center gap-1.5 transition-colors p-2 text-center"
+                      >
+                        <Plus className="w-5 h-5 text-[#174E37]" />
+                        <span className="text-xs font-bold text-[#174E37]">
+                          {formData.primaryImage && formData.primaryImage !== '/dummy-product.jpg' ? 'Change Image' : 'Add Image'}
+                        </span>
+                        <span className="text-[10px] text-gray-400">Mobile or file</span>
+                      </button>
                     </div>
                   </div>
 
@@ -1315,7 +1325,7 @@ export const AdminProductsPage: React.FC = () => {
               {/* TAB 5: COMBOS & PACK BUNDLES */}
               {modalTab === 'combos' && (
                 <div className="space-y-4">
-                  <div className="flex items-center justify-between">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                     <div>
                       <h4 className="font-bold text-gray-900 text-sm">Product Combos & Pack Bundles</h4>
                       <p className="text-xs text-gray-500">
@@ -1325,7 +1335,7 @@ export const AdminProductsPage: React.FC = () => {
                     <button
                       type="button"
                       onClick={() => navigate('/admin/combos')}
-                      className="text-xs font-bold text-[#174E37] hover:underline"
+                      className="text-xs font-bold text-[#174E37] hover:underline whitespace-nowrap self-start sm:self-auto"
                     >
                       Open Combos Manager →
                     </button>
@@ -1458,34 +1468,36 @@ export const AdminProductsPage: React.FC = () => {
 
                     {/* Combo Image Selection (stored in /uploads/combos/) */}
                     <div>
-                      <label className="block text-[11px] font-bold text-gray-700 mb-1">Combo Image (stored in /uploads/combos/)</label>
-                      <div className="flex items-center gap-3">
-                        <div className="w-14 h-14 bg-white border border-gray-200 rounded-lg p-1 flex items-center justify-center flex-shrink-0 overflow-hidden">
-                          <img
-                            src={newComboData.image || formData.primaryImage || '/dummy-product.jpg'}
-                            alt="Combo preview"
-                            className="w-full h-full object-contain"
-                            onError={(e) => { (e.target as HTMLImageElement).src = '/dummy-product.jpg'; }}
-                          />
-                        </div>
-                        <div className="flex-1 min-w-0">
-                          <button
-                            type="button"
-                            onClick={() => comboImageInputRef.current?.click()}
-                            className="px-3 py-1.5 bg-white border border-gray-300 hover:border-[#174E37] text-gray-700 rounded-lg text-xs font-semibold flex items-center gap-1.5 shadow-2xs transition-colors cursor-pointer"
-                          >
-                            <Upload className="w-3.5 h-3.5" />
-                            <span>Choose Combo Image</span>
-                          </button>
-                          <p className="text-[10px] text-gray-400 mt-1 truncate">
-                            {newComboData.image ? (newComboData.image.startsWith('/uploads/') ? newComboData.image : 'Image selected') : 'Defaults to product primary image if left empty'}
-                          </p>
+                      <label className="block text-[11px] font-bold text-gray-700 mb-1.5">Combo Image (stored in /uploads/combos/)</label>
+                      <div className="flex flex-col sm:flex-row sm:items-center gap-3">
+                        <div className="flex items-center gap-3 flex-1 min-w-0">
+                          <div className="w-14 h-14 bg-white border border-gray-200 rounded-lg p-1 flex items-center justify-center flex-shrink-0 overflow-hidden">
+                            <img
+                              src={newComboData.image || formData.primaryImage || '/dummy-product.jpg'}
+                              alt="Combo preview"
+                              className="w-full h-full object-contain"
+                              onError={(e) => { (e.target as HTMLImageElement).src = '/dummy-product.jpg'; }}
+                            />
+                          </div>
+                          <div className="flex-1 min-w-0">
+                            <button
+                              type="button"
+                              onClick={() => comboImageInputRef.current?.click()}
+                              className="px-3 py-1.5 bg-white border border-gray-300 hover:border-[#174E37] text-gray-700 rounded-lg text-xs font-semibold flex items-center gap-1.5 shadow-2xs transition-colors cursor-pointer"
+                            >
+                              <Upload className="w-3.5 h-3.5" />
+                              <span>Choose Combo Image</span>
+                            </button>
+                            <p className="text-[10px] text-gray-400 mt-1 truncate">
+                              {newComboData.image ? (newComboData.image.startsWith('/uploads/') ? newComboData.image : 'Image selected') : 'Defaults to product primary image if left empty'}
+                            </p>
+                          </div>
                         </div>
                         <button
                           type="button"
                           disabled={isCreatingCombo}
                           onClick={handleSaveNewCombo}
-                          className="px-4 py-2 bg-[#174E37] hover:bg-[#123E2C] disabled:opacity-50 text-white rounded-lg text-xs font-bold transition-colors shadow-xs flex-shrink-0 cursor-pointer"
+                          className="w-full sm:w-auto px-4 py-2.5 sm:py-2 bg-[#174E37] hover:bg-[#123E2C] disabled:opacity-50 text-white rounded-lg text-xs font-bold transition-colors shadow-xs flex-shrink-0 cursor-pointer"
                         >
                           {isCreatingCombo ? 'Saving...' : '+ Add Combo'}
                         </button>
@@ -1494,9 +1506,10 @@ export const AdminProductsPage: React.FC = () => {
                   </div>
                 </div>
               )}
+              </div>
 
               {/* Modal Sticky Footer */}
-              <div className="flex items-center justify-between pt-3 border-t border-gray-200 flex-shrink-0">
+              <div className="flex items-center justify-between px-4 sm:px-6 py-3 border-t border-gray-200 bg-gray-50/70 flex-shrink-0">
                 <div className="text-xs text-gray-500 hidden sm:block">
                   {modalTab === 'basic' && 'Step 1: Basic catalog info & pricing'}
                   {modalTab === 'images' && 'Step 2: Primary & up to 4 secondary images'}
