@@ -4,12 +4,15 @@ import { isAdminLoggedIn, clearAdminToken } from '../lib/api';
 import {
   BarChart3,
   Package,
+  FolderTree,
+  Layers,
   ShoppingCart,
   Star,
   Ticket,
   RotateCcw,
   Wrench,
   Settings,
+  Megaphone,
   Search,
   ExternalLink,
   LogOut,
@@ -44,9 +47,12 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({ children }) => {
   const menuItems = [
     { name: 'Dashboard', path: '/admin', icon: BarChart3 },
     { name: 'Products', path: '/admin/products', icon: Package },
+    { name: 'Categories', path: '/admin/categories', icon: FolderTree },
+    { name: 'Combos', path: '/admin/combos', icon: Layers },
     { name: 'Orders', path: '/admin/orders', icon: ShoppingCart },
     { name: 'Reviews and ratings', path: '/admin/ratings', icon: Star },
     { name: 'Coupons', path: '/admin/coupons', icon: Ticket },
+    { name: 'Banners & notices', path: '/admin/banners', icon: Megaphone },
     { name: 'Returns', path: '/admin/returns', icon: RotateCcw },
     { name: 'Maintenance', path: '/admin/maintenance', icon: Wrench },
     { name: 'Settings', path: '/admin/settings', icon: Settings }
@@ -56,9 +62,12 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({ children }) => {
     const p = location.pathname;
     if (p === '/admin') return 'Analytics';
     if (p.startsWith('/admin/products')) return 'Products';
+    if (p.startsWith('/admin/categories')) return 'Categories';
+    if (p.startsWith('/admin/combos')) return 'Combos';
     if (p.startsWith('/admin/orders')) return 'Orders';
     if (p.startsWith('/admin/ratings')) return 'Reviews and ratings';
     if (p.startsWith('/admin/coupons')) return 'Coupons';
+    if (p.startsWith('/admin/banners')) return 'Banners & notices';
     if (p.startsWith('/admin/returns')) return 'Returns';
     if (p.startsWith('/admin/maintenance')) return 'Maintenance';
     if (p.startsWith('/admin/settings')) return 'Settings';

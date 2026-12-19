@@ -1,10 +1,37 @@
 import React, { useState, useEffect } from 'react';
 import { useParams, useNavigate, Link } from 'react-router-dom';
-import { Star, ShieldCheck, Truck, RefreshCw, ChevronDown, ChevronUp, ChevronRight, ChevronLeft } from 'lucide-react';
+import {
+  Star,
+  ShieldCheck,
+  Truck,
+  RefreshCw,
+  ChevronDown,
+  ChevronUp,
+  ChevronRight,
+  ChevronLeft,
+  Plus,
+  Check,
+  Leaf,
+  Heart,
+  Share2,
+  ThumbsUp,
+  MessageSquare,
+  Award,
+  Sparkles,
+  Stethoscope,
+  Phone,
+  HelpCircle,
+  CheckCircle2,
+  AlertCircle,
+  ShoppingBag,
+  ArrowRight,
+  X
+} from 'lucide-react';
 import { api } from '../lib/api';
+import { launchShiprocketCheckout } from '../lib/shiprocket';
 
 interface ProductDetailPageProps {
-  onAddToCart: (product: any, quantity: number) => void;
+  onAddToCart: (product: any, quantity: number, comboId?: string) => void;
 }
 
 export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({ onAddToCart }) => {
@@ -12,28 +39,50 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({ onAddToCar
   const navigate = useNavigate();
 
   const [product, setProduct] = useState<any>(null);
+  const [similarProducts, setSimilarProducts] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [selectedImageIndex, setSelectedImageIndex] = useState(0);
   const [quantity, setQuantity] = useState(1);
+  const [selectedComboId, setSelectedComboId] = useState<string | null>(null);
 
-  // Accordion state for mobile PDP (matching Wireframe M2)
+  // Accordion state
   const [openAccordions, setOpenAccordions] = useState<Record<string, boolean>>({
     description: true,
-    uses: false,
+    uses: true,
     directions: false,
     composition: false,
-    sideEffects: false,
-    reviews: false
+    sideEffects: false
   });
 
   // Delivery estimation
   const [pincode, setPincode] = useState('560001');
   const [pincodeResult, setPincodeResult] = useState<any>({
     serviceable: true,
-    expectedDeliveryDate: '24 Nov 2026',
+    expectedDeliveryDate: '2-4 Business Days',
     codAvailable: true
   });
   const [isCheckingPincode, setIsCheckingPincode] = useState(false);
+
+  // Combos & Frequently Bought Together state
+  const [comboIncluded, setComboIncluded] = useState<Record<string, boolean>>({
+    main: true,
+    item1: true,
+    item2: true
+  });
+  const [comboAddedSuccess, setComboAddedSuccess] = useState(false);
+
+  // Reviews state
+  const [reviews, setReviews] = useState<any[]>([]);
+  const [reviewFilter, setReviewFilter] = useState<'all' | '5' | '4' | 'verified'>('all');
+  const [isWriteReviewOpen, setIsWriteReviewOpen] = useState(false);
+  const [newReviewRating, setNewReviewRating] = useState(5);
+  const [newReviewHoverRating, setNewReviewHoverRating] = useState(0);
+  const [newReviewName, setNewReviewName] = useState('');
+  const [newReviewTitle, setNewReviewTitle] = useState('');
+  const [newReviewText, setNewReviewText] = useState('');
+  const [isSubmittingReview, setIsSubmittingReview] = useState(false);
+  const [reviewSubmitMessage, setReviewSubmitMessage] = useState<string | null>(null);
+  const [helpfulVoted, setHelpfulVoted] = useState<Record<string, boolean>>({});
 
   useEffect(() => {
     if (slug) {
@@ -43,10 +92,41 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({ onAddToCar
 
   const loadProduct = async (productSlug: string) => {
     setLoading(true);
+    setSelectedImageIndex(0);
+    setQuantity(1);
+    setSelectedComboId(null);
     try {
       const res = await api.getProduct(productSlug);
-      if (res.success) {
+      if (res.success && res.data) {
         setProduct(res.data);
+
+        // Load real reviews from API
+        try {
+          const revRes = await api.getProductReviews(res.data.id);
+          if (revRes.success && Array.isArray(revRes.data)) {
+            setReviews(revRes.data);
+          } else if (Array.isArray(res.data.reviews)) {
+            setReviews(res.data.reviews);
+          } else {
+            setReviews([]);
+          }
+        } catch {
+          setReviews(Array.isArray(res.data.reviews) ? res.data.reviews : []);
+        }
+
+        // Load similar products from category for recommendations & combos
+        try {
+          const cat = res.data.categoryId || res.data.category;
+          const simRes = await api.getProducts({ category: cat, limit: '8' });
+          if (simRes.success && Array.isArray(simRes.data)) {
+            const filtered = simRes.data.filter((p: any) => p.id !== res.data.id);
+            setSimilarProducts(filtered);
+          } else {
+            setSimilarProducts([]);
+          }
+        } catch {
+          setSimilarProducts([]);
+        }
       }
     } catch (e) {
       console.error(e);
@@ -75,17 +155,70 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({ onAddToCar
     setOpenAccordions(prev => ({ ...prev, [key]: !prev[key] }));
   };
 
+  const handleReviewSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!product || !newReviewName.trim() || !newReviewText.trim()) return;
+    setIsSubmittingReview(true);
+    try {
+      const res = await api.submitReview({
+        productId: product.id,
+        userName: newReviewName.trim(),
+        title: newReviewTitle.trim() || undefined,
+        rating: newReviewRating,
+        text: newReviewText.trim()
+      });
+      if (res.success) {
+        setReviewSubmitMessage('Thank you! Your verified review has been submitted.');
+        if (res.data) {
+          setReviews(prev => [res.data, ...prev]);
+        }
+        // Update product rating summary
+        setProduct((prev: any) => ({
+          ...prev,
+          reviewCount: (prev?.reviewCount || 0) + 1
+        }));
+        setTimeout(() => {
+          setIsWriteReviewOpen(false);
+          setReviewSubmitMessage(null);
+          setNewReviewName('');
+          setNewReviewTitle('');
+          setNewReviewText('');
+          setNewReviewRating(5);
+        }, 1500);
+      }
+    } catch (err: any) {
+      alert(err.message || 'Error submitting review');
+    } finally {
+      setIsSubmittingReview(false);
+    }
+  };
+
+  const handleHelpfulClick = async (reviewId: string) => {
+    if (helpfulVoted[reviewId]) return;
+    try {
+      await api.markReviewHelpful(reviewId);
+      setHelpfulVoted(prev => ({ ...prev, [reviewId]: true }));
+      setReviews(prev =>
+        prev.map(r => (r.id === reviewId ? { ...r, helpfulCount: (r.helpfulCount || 0) + 1 } : r))
+      );
+    } catch {
+      // Graceful fallback
+      setHelpfulVoted(prev => ({ ...prev, [reviewId]: true }));
+    }
+  };
+
   if (loading) {
     return (
       <div className="max-w-7xl mx-auto px-4 md:px-8 py-12">
         <div className="animate-pulse space-y-6">
           <div className="h-6 bg-gray-200 rounded w-1/3" />
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
-            <div className="h-96 bg-gray-200 rounded-lg" />
-            <div className="space-y-4">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
+            <div className="lg:col-span-6 h-96 bg-gray-200 rounded-xl" />
+            <div className="lg:col-span-6 space-y-4">
               <div className="h-8 bg-gray-200 rounded w-3/4" />
               <div className="h-6 bg-gray-200 rounded w-1/2" />
               <div className="h-24 bg-gray-200 rounded" />
+              <div className="h-12 bg-gray-200 rounded w-full" />
             </div>
           </div>
         </div>
@@ -96,179 +229,429 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({ onAddToCar
   if (!product) {
     return (
       <div className="max-w-7xl mx-auto px-4 md:px-8 py-16 text-center">
-        <h2 className="text-xl font-bold text-gray-900">Product not found</h2>
+        <div className="w-16 h-16 bg-gray-100 rounded-full flex items-center justify-center mx-auto mb-4 text-gray-400">
+          <AlertCircle className="w-8 h-8" />
+        </div>
+        <h2 className="text-xl font-bold text-gray-900">Product Not Found</h2>
+        <p className="text-xs text-gray-500 mt-1 max-w-sm mx-auto">
+          The requested Ayurvedic product could not be located or may have been updated.
+        </p>
         <button
           onClick={() => navigate('/')}
-          className="mt-4 px-4 py-2 bg-[#174E37] text-white rounded font-medium"
+          className="mt-5 px-5 py-2.5 bg-[#174E37] text-white rounded-lg font-bold text-xs shadow hover:bg-[#123E2C] transition-colors"
         >
-          Back to all products
+          Explore All Formulations
         </button>
       </div>
     );
   }
 
-  const allImages = ['/dummy-product.jpg'];
+  // Active combos linked to product by admin
+  const activeCombos = Array.isArray(product.combos) ? product.combos.filter((c: any) => c.isActive !== false) : [];
+  const hasCombos = activeCombos.length > 0;
+  const selectedCombo = activeCombos.find((c: any) => c.id === selectedComboId) || null;
 
+  // Construct complete list of gallery images (primary, combo image if any, secondary, extra gallery)
+  const allImages = [
+    ...(selectedCombo?.image ? [selectedCombo.image] : []),
+    product.primaryImage,
+    ...(product.secondaryImage && product.secondaryImage !== product.primaryImage ? [product.secondaryImage] : []),
+    ...(Array.isArray(product.galleryImages)
+      ? product.galleryImages.filter((img: string) => img && img !== product.primaryImage && img !== product.secondaryImage && img !== selectedCombo?.image)
+      : [])
+  ].filter(Boolean);
+
+  if (allImages.length === 0) {
+    allImages.push('/dummy-product.jpg');
+  }
+
+  const currentImage = allImages[selectedImageIndex] || allImages[0] || '/dummy-product.jpg';
   const isOutOfStock = product.stock === 0;
 
-  const handleBuyNow = () => {
-    onAddToCart(product, quantity);
-    navigate('/checkout');
+  // Price calculations based on selected combo or starter single pack
+  const basePrice = product.price;
+  const baseMrp = product.mrp || product.price;
+
+  const currentPackPrice = selectedCombo ? selectedCombo.price : basePrice;
+  const currentPackMrp = selectedCombo
+    ? (selectedCombo.mrp || (baseMrp * (selectedCombo.quantity || 2)))
+    : baseMrp;
+  const totalSavings = Math.max(0, currentPackMrp - currentPackPrice);
+  const effectiveDiscountPercent = currentPackMrp > currentPackPrice
+    ? Math.round(((currentPackMrp - currentPackPrice) / currentPackMrp) * 100)
+    : 0;
+
+  const handleAddToCart = async () => {
+    if (selectedCombo) {
+      onAddToCart({
+        ...product,
+        price: selectedCombo.price,
+        mrp: selectedCombo.mrp || (product.mrp * selectedCombo.quantity),
+        primaryImage: selectedCombo.image || product.primaryImage,
+        name: `${product.name} (${selectedCombo.name})`
+      }, quantity, selectedCombo.id);
+    } else {
+      onAddToCart(product, quantity);
+    }
   };
 
-  return (
-    <div className="max-w-7xl mx-auto px-4 md:px-8 py-4 md:py-6 pb-28 md:pb-12">
-      {/* Breadcrumb */}
-      <nav className="text-xs text-gray-500 mb-4 md:mb-6 flex items-center gap-1.5 flex-wrap">
-        <span className="hover:text-gray-800 cursor-pointer" onClick={() => navigate('/')}>Home</span>
-        <span>/</span>
-        <span className="hover:text-gray-800 cursor-pointer" onClick={() => navigate(`/?category=${product.category}`)}>
-          {product.category}
-        </span>
-        <span>/</span>
-        <span className="text-gray-900 font-medium truncate">{product.name}</span>
-      </nav>
+  const handleBuyNow = async (e?: React.MouseEvent) => {
+    const launched = await launchShiprocketCheckout({
+      event: e,
+      productId: product.id,
+      comboId: selectedCombo?.id,
+      quantity,
+      onFallback: async () => {
+        await handleAddToCart();
+        navigate('/checkout');
+      }
+    });
+    if (launched) return;
+  };
 
-      {/* Top Section: Responsive Images & Product Hero */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-start mb-8 md:mb-12">
-        {/* Left: Product Images Slider (Mobile Swipeable + Desktop Thumbnails) */}
-        <div className="lg:col-span-6 space-y-3">
-          {/* Main preview box */}
-          <div className="relative aspect-square w-full bg-[#FAF9F6] border border-dashed border-gray-300 rounded-lg overflow-hidden flex items-center justify-center p-4">
-            <img
-              src="/dummy-product.jpg"
-              alt={product.name}
-              className="max-h-full max-w-full object-contain mix-blend-multiply transition-opacity duration-200"
-              onError={(e) => { (e.target as HTMLImageElement).src = '/dummy-product.jpg'; }}
-            />
-            {isOutOfStock && (
-              <div className="absolute top-4 left-4 bg-red-100 text-red-700 font-bold px-3 py-1 rounded text-sm">
+  // Review filtering & stats
+  const filteredReviews = reviews.filter(rev => {
+    if (reviewFilter === '5') return rev.rating === 5;
+    if (reviewFilter === '4') return rev.rating === 4;
+    if (reviewFilter === 'verified') return rev.isVerified;
+    return true;
+  });
+
+  const ratingCounts = [5, 4, 3, 2, 1].map(stars => ({
+    stars,
+    count: reviews.filter(r => Math.round(r.rating) === stars).length,
+    percentage: reviews.length > 0 ? Math.round((reviews.filter(r => Math.round(r.rating) === stars).length / reviews.length) * 100) : 0
+  }));
+
+  const averageRating = product.rating ?? 0;
+  const totalReviewsCount = product.reviewCount ?? reviews.length ?? 0;
+
+  return (
+    <div className="max-w-7xl mx-auto px-3 md:px-8 py-4 md:py-6 pb-28 md:pb-16 bg-[#FAF9F6]">
+      {/* 1. Breadcrumbs */}
+      {/* <nav className="text-xs text-gray-500 mb-4 md:mb-6 flex items-center gap-1.5 flex-wrap">
+        <Link to="/" className="hover:text-gray-900 transition-colors">Home</Link>
+        <span>/</span>
+        <Link to={`/?category=${encodeURIComponent(product.category || product.dosageForm || 'All')}`} className="hover:text-gray-900 transition-colors">
+          {product.category || product.dosageForm || 'Ayurvedic Remedies'}
+        </Link>
+        <span>/</span>
+        <span className="text-gray-900 font-semibold truncate max-w-xs md:max-w-md">{product.name}</span>
+      </nav> */}
+
+      {/* 2. Top Hero Section: Images & Purchase Info */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-2 items-start mb-10 md:mb-14">
+        {/* Left Column: Primary & Secondary Image Gallery */}
+        <div className="lg:col-span-6 space-y-1.5">
+          {/* Main Display Box with Aspect Ratio and Zoom Feel */}
+          <div className="relative aspect-square w-full bg-white rounded-2xl border border-gray-200/80 shadow-2xs overflow-hidden flex items-center justify-center p-6 group">
+            {/* Overlay Badges */}
+            <div className="absolute top-3 left-3 z-10 flex flex-col gap-1.5 items-start">
+              <span className="bg-[#174E37] text-white text-[10px] font-bold px-2.5 py-1 rounded-full uppercase tracking-wider flex items-center gap-1 shadow-xs">
+                <Leaf className="w-3 h-3 text-emerald-300" />
+                <span>100% Ayurvedic</span>
+              </span>
+              {effectiveDiscountPercent > 0 && (
+                <span className="bg-amber-300 text-gray-950 text-[10px] font-black px-2 py-0.5 rounded shadow-xs">
+                  {effectiveDiscountPercent}% OFF
+                </span>
+              )}
+            </div>
+
+            {isOutOfStock ? (
+              <div className="absolute top-3 right-3 z-10 bg-red-600 text-white font-bold px-2.5 py-1 rounded-full text-xs shadow-xs">
                 Out of Stock
+              </div>
+            ) : (
+              <div className="absolute top-3 right-3 z-10 bg-emerald-50 text-emerald-800 border border-emerald-200 font-semibold px-2 py-0.5 rounded-full text-[10px] flex items-center gap-1">
+                <CheckCircle2 className="w-3 h-3 text-emerald-600" />
+                <span>In Stock & Ready</span>
               </div>
             )}
 
-            {/* Mobile Image Navigation Arrows */}
+            {/* Main Interactive Product Image */}
+            <img
+              src={currentImage}
+              alt={product.name}
+              className="max-h-full max-w-full object-contain mix-blend-multiply transition-transform duration-300 group-hover:scale-105"
+              onError={(e: React.SyntheticEvent<HTMLImageElement, Event>) => {
+                (e.target as HTMLImageElement).src = '/dummy-product.jpg';
+              }}
+            />
+
+            {/* Mobile Arrow Controls */}
             {allImages.length > 1 && (
               <>
                 <button
                   type="button"
                   onClick={() => setSelectedImageIndex(prev => (prev > 0 ? prev - 1 : allImages.length - 1))}
-                  className="md:hidden absolute left-2 top-1/2 -translate-y-1/2 bg-white/80 p-1.5 rounded-full shadow text-gray-800"
+                  className="md:hidden absolute left-2.5 top-1/2 -translate-y-1/2 z-20 w-8 h-8 rounded-full bg-white/90 shadow text-gray-800 flex items-center justify-center"
+                  aria-label="Previous image"
                 >
                   <ChevronLeft className="w-5 h-5" />
                 </button>
                 <button
                   type="button"
                   onClick={() => setSelectedImageIndex(prev => (prev < allImages.length - 1 ? prev + 1 : 0))}
-                  className="md:hidden absolute right-2 top-1/2 -translate-y-1/2 bg-white/80 p-1.5 rounded-full shadow text-gray-800"
+                  className="md:hidden absolute right-2.5 top-1/2 -translate-y-1/2 z-20 w-8 h-8 rounded-full bg-white/90 shadow text-gray-800 flex items-center justify-center"
+                  aria-label="Next image"
                 >
                   <ChevronRight className="w-5 h-5" />
                 </button>
               </>
             )}
 
-            {/* Mobile Pagination Pill (Matching M2: "1 / 5") */}
-            <div className="md:hidden absolute bottom-3 right-3 bg-black/60 text-white text-[11px] font-semibold px-2.5 py-0.5 rounded-full">
+            {/* Mobile Slide Indicator Pill */}
+            <div className="md:hidden absolute bottom-3 right-3 bg-black/60 backdrop-blur-xs text-white text-[11px] font-semibold px-2.5 py-0.5 rounded-full z-10">
               {selectedImageIndex + 1} / {allImages.length}
             </div>
           </div>
 
-          {/* Desktop Thumbnails strip */}
-          <div className="hidden md:grid grid-cols-4 gap-3">
-            {allImages.slice(0, 4).map((img, idx) => (
-              <button
-                key={idx}
-                type="button"
-                onClick={() => setSelectedImageIndex(idx)}
-                className={`aspect-square rounded-md border p-1 bg-white overflow-hidden transition-all ${
-                  selectedImageIndex === idx
-                    ? 'border-[#174E37] ring-2 ring-[#174E37]/30'
-                    : 'border-gray-200 hover:border-gray-300'
-                }`}
-              >
-                <img
-                  src={img}
-                  alt={`Thumbnail ${idx + 1}`}
-                  className="w-full h-full object-cover rounded"
-                />
-              </button>
-            ))}
-          </div>
-        </div>
-
-        {/* Right: Product Buy Info */}
-        <div className="lg:col-span-6 space-y-4 md:space-y-5">
-          {/* Subtitle & Title matching M2 */}
-          <div>
-            <p className="text-xs md:text-sm text-gray-600 font-medium">
-              By {product.manufacturer || product.brand} · {product.packSize}
-            </p>
-            <h1 className="text-2xl md:text-3xl font-extrabold text-gray-900 tracking-tight mt-1">
-              {product.name}
-            </h1>
-          </div>
-
-          {/* Star Rating */}
-          <div className="flex items-center gap-2 text-xs md:text-sm text-gray-600">
-            <div className="flex items-center text-amber-500">
-              {[...Array(5)].map((_, i) => (
-                <Star
-                  key={i}
-                  className={`w-4 h-4 ${i < Math.floor(product.rating) ? 'fill-amber-400 text-amber-400' : 'text-gray-300'}`}
-                />
+          {/* Secondary & Gallery Thumbnails Strip */}
+          {allImages.length > 1 && (
+            <div className="grid grid-cols-6 sm:grid-cols-5 md:grid-cols-6 gap-1 pt-1">
+              {allImages.map((img, idx) => (
+                <button
+                  key={idx}
+                  type="button"
+                  onClick={() => setSelectedImageIndex(idx)}
+                  className={`aspect-square rounded-sm border p-1 bg-white overflow-hidden transition-all flex items-center justify-center ${
+                    selectedImageIndex === idx
+                      ? 'border-gray-400 shadow-xs'
+                      : 'border-gray-200 hover:border-gray-300 opacity-50 hover:opacity-100'
+                  }`}
+                  aria-label={`View image ${idx + 1}`}
+                >
+                  <img
+                    src={img}
+                    alt={`Thumbnail ${idx + 1}`}
+                    className="w-full h-full object-contain mix-blend-multiply"
+                    onError={(e) => { (e.target as HTMLImageElement).src = '/dummy-product.jpg'; }}
+                  />
+                  {/* <span className="absolute bottom-0.5 left-0.5 right-0.5 text-[8px] bg-black/50 text-white font-mono rounded text-center truncate px-0.5">
+                    {idx === 0 ? 'Primary' : idx === 1 ? 'Secondary' : `View ${idx + 1}`}
+                  </span> */}
+                </button>
               ))}
             </div>
-            <span className="font-bold text-gray-900">{product.rating}</span>
-            <span className="text-gray-500">({product.reviewCount || 120} reviews)</span>
+          )}
+        </div>
+
+        {/* Right Column: Product Buy Box & Formulation Specs */}
+        <div className="lg:col-span-6 space-y-4 md:space-y-5 bg-white p-3 md:p-8 rounded-2xl border border-gray-200/80 shadow-2xs">
+          {/* Brand & Pack Header */}
+          <div>
+            {/* <div className="flex items-center gap-2 text-xs text-[#174E37] font-bold uppercase tracking-wider mb-1">
+              <Leaf className="w-3.5 h-3.5" />
+              <span>{product.manufacturer || product.brand || 'Authentic Ayurveda'}</span>
+              <span>·</span>
+              <span className="text-gray-500 font-medium">{product.packSize || 'Standard Pack'}</span>
+            </div> */}
+            <h1 className="text-2xl md:text-3xl font-black text-gray-900 tracking-tight leading-snug">
+              {product.name}
+            </h1>
+            {product.shortBenefit && (
+              <p className="text-sm md:text-sm text-gray-600 mt-1.5 font-medium leading-relaxed">
+                {product.shortBenefit}
+              </p>
+            )}
           </div>
 
-          {/* Price matching M2 */}
+          {/* Rating Summary Bar */}
+          <div className="flex items-center gap-3 text-xs md:text-sm text-gray-600 pb-3 border-b border-gray-100">
+            <div className="flex items-center text-amber-500 bg-amber-50 px-2 py-0.5 rounded border border-amber-200/80">
+              <span className="font-extrabold text-gray-900 mr-1">{averageRating}</span>
+              <div className="flex items-center">
+                {[...Array(5)].map((_, i) => (
+                  <Star
+                    key={i}
+                    className={`w-3.5 h-3.5 ${
+                      i < Math.floor(averageRating) ? 'fill-amber-400 text-amber-400' : 'text-gray-300'
+                    }`}
+                  />
+                ))}
+              </div>
+            </div>
+            <a
+              href="#reviews-section"
+              className="text-[#174E37] font-semibold hover:underline"
+              onClick={(e) => {
+                e.preventDefault();
+                document.getElementById('reviews-section')?.scrollIntoView({ behavior: 'smooth' });
+              }}
+            >
+              {totalReviewsCount} Verified Reviews
+            </a>
+          </div>
+
+          {/* Price, Savings & Taxes */}
           <div className="space-y-1">
-            <div className="flex items-baseline gap-2.5 md:gap-3">
-              <span className="text-2xl md:text-3xl font-extrabold text-gray-900">
-                Rs. {product.price}
+            <div className="flex items-baseline gap-3">
+              <span className="text-3xl md:text-4xl font-black text-gray-900">
+                ₹{currentPackPrice}
               </span>
-              {product.mrp > product.price && (
-                <span className="text-sm md:text-base text-gray-400 line-through">
-                  Rs. {product.mrp}
+              {currentPackMrp > currentPackPrice && (
+                <span className="text-base md:text-lg text-gray-400 line-through font-medium">
+                  ₹{currentPackMrp}
                 </span>
               )}
-              {product.discountPercent > 0 && (
-                <span className="text-xs md:text-base font-bold text-emerald-700">
-                  {product.discountPercent}% off
+              {effectiveDiscountPercent > 0 && (
+                <span className="text-xs md:text-sm font-extrabold text-amber-950 bg-amber-300/20 border border-amber-400/50 px-2.5 py-0.5 rounded-md">
+                  {effectiveDiscountPercent}% OFF
                 </span>
               )}
             </div>
-            <div className="text-[11px] md:text-xs text-gray-500">
-              Inclusive of all taxes
+            <div className="flex items-center gap-2 text-xs text-gray-500">
+              <span>Inclusive of all taxes</span>
+              {totalSavings > 0 && (
+                <>
+                  <span>•</span>
+                  <span className="text-amber-950 font-bold bg-amber-300/25 px-2 py-0.5 rounded">
+                    You Save ₹{totalSavings}
+                  </span>
+                </>
+              )}
             </div>
           </div>
 
-          {/* Desktop Quantity Selector & Buttons (Hidden on mobile sticky bar) */}
-          <div className="hidden md:block space-y-4 pt-2">
+          {/* Pack / Bundle Selection Cards (Focus #2) */}
+          {hasCombos && (
+            <div className="space-y-2 pt-1">
+              <label className="block text-xs font-bold text-gray-700 uppercase tracking-wide">
+                Select Pack Size / Quantity:
+              </label>
+              <div className="flex items-stretch gap-1.5 overflow-x-auto py-2 scrollbar-thin">
+                {/* Starter Option: 1 Unit (no need for admin to create) */}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSelectedComboId(null);
+                    setSelectedImageIndex(0);
+                  }}
+                  className={`p-1 sm:p-3 rounded-xl border text-center transition-all flex-1 min-w-[110px] sm:min-w-[130px] flex flex-col items-center justify-between relative ${
+                    selectedComboId === null
+                      ? 'border-amber-300 bg-amber-50/70 ring-1 ring-amber-200/50 shadow-xs'
+                      : 'border-gray-200 bg-white hover:border-gray-300'
+                  }`}
+                >
+                  {/* Starter Product Image */}
+                  <div className="w-24 h-24 sm:w-16 sm:h-16 mb-2 flex items-center justify-center bg-gray-50/60 rounded-lg p-1 border border-gray-100">
+                    <img
+                      src={product.primaryImage || '/dummy-product.jpg'}
+                      alt="1 Unit"
+                      className="w-full h-full object-contain mix-blend-multiply"
+                      onError={(e) => { (e.target as HTMLImageElement).src = '/dummy-product.jpg'; }}
+                    />
+                  </div>
+
+                  <div className="w-full">
+                    <div className="text-[14px] sm:text-xs font-bold text-gray-900 truncate">
+                      {/* 1 {product.dosageForm === 'Tablets' ? 'Bottle' : product.dosageForm || 'Unit'} */}
+                      Pack of 1
+                    </div>
+                    <div className="text-sm sm:text-sm font-black text-[#174E37] mt-0.5">
+                      ₹{basePrice}
+                    </div>
+                    {baseMrp > basePrice ? (
+                      <div className="text-[12px] text-amber-900 font-extrabold mt-0.5 truncate">
+                        Save ₹{baseMrp - basePrice}
+                      </div>
+                    ) : (
+                      <div className="text-[10px] text-gray-500 font-medium mt-0.5">
+                        Single Pack
+                      </div>
+                    )}
+                  </div>
+                </button>
+
+                {/* Admin-Created Combos */}
+                {activeCombos.map((combo: any) => {
+                  const isSelected = selectedComboId === combo.id;
+                  const regularMrp = combo.mrp || (basePrice * combo.quantity);
+                  const savings = regularMrp - combo.price;
+                  const comboImg = combo.image || product.primaryImage || '/dummy-product.jpg';
+
+                  return (
+                    <button
+                      key={combo.id}
+                      type="button"
+                      onClick={() => {
+                        setSelectedComboId(combo.id);
+                        setSelectedImageIndex(0);
+                      }}
+                      className={`p-1 sm:p-3 rounded-xl border text-center transition-all flex-1 min-w-[115px] sm:min-w-[130px] flex flex-col items-center justify-between relative ${
+                        isSelected
+                          ? 'border-amber-300 bg-amber-50/70 ring-1 ring-amber-300/50 shadow-xs'
+                          : 'border-gray-200 bg-white hover:border-gray-300'
+                      }`}
+                    >
+                      {combo.badge && (
+                        <span className="absolute -top-2 right-1.5 bg-amber-300 text-gray-950 text-[8px] font-black px-1.5 py-0.5 rounded-full uppercase shadow-xs">
+                          {combo.badge}
+                        </span>
+                      )}
+
+                      {/* Combo Image */}
+                      <div className="w-24 h-24 sm:w-16 sm:h-16 mb-2 flex items-center justify-center bg-gray-50/60 rounded-lg p-1 border border-gray-100">
+                        <img
+                          src={comboImg}
+                          alt={combo.name}
+                          className="w-full h-full object-contain mix-blend-multiply"
+                          onError={(e) => { (e.target as HTMLImageElement).src = '/dummy-product.jpg'; }}
+                        />
+                      </div>
+
+                      <div className="w-full">
+                        <div className="text-[14px] sm:text-xs font-bold text-gray-900 truncate" title={combo.name}>
+                          {combo.name}
+                        </div>
+                        <div className="text-sm sm:text-sm font-black text-[#174E37] mt-0.5">
+                          ₹{combo.price}
+                        </div>
+                        {savings > 0 ? (
+                          <div className="text-[12px] text-amber-900 font-extrabold mt-0.5 truncate">
+                            Save ₹{savings}
+                          </div>
+                        ) : (
+                          <div className="text-[10px] text-gray-500 font-medium mt-0.5">
+                            {combo.quantity} units
+                          </div>
+                        )}
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {/* Desktop Quantity & Action Buttons */}
+          <div className="space-y-4 pt-2">
             <div className="flex items-center gap-3">
-              <span className="text-sm font-semibold text-gray-700">Quantity</span>
-              <div className="flex items-center border border-gray-300 rounded bg-white">
+              <span className="text-xs font-bold text-gray-700">Quantity</span>
+              <div className="flex items-center border border-gray-300 rounded-lg bg-white overflow-hidden shadow-2xs">
                 <button
                   type="button"
                   onClick={() => setQuantity(Math.max(1, quantity - 1))}
-                  className="px-3 py-1.5 hover:bg-gray-100 text-gray-600 font-bold"
+                  className="px-3.5 py-1.5 hover:bg-gray-100 text-gray-600 font-bold transition-colors"
+                  aria-label="Decrease quantity"
                 >
                   -
                 </button>
-                <span className="px-4 py-1.5 text-sm font-bold text-gray-900">{quantity}</span>
+                <span className="px-4 py-1.5 text-sm font-extrabold text-gray-900">{quantity}</span>
                 <button
                   type="button"
-                  onClick={() => setQuantity(Math.min(product.stock, quantity + 1))}
-                  disabled={quantity >= product.stock}
-                  className="px-3 py-1.5 hover:bg-gray-100 text-gray-600 font-bold disabled:opacity-40"
+                  onClick={() => setQuantity(Math.min(product.stock || 50, quantity + 1))}
+                  disabled={quantity >= (product.stock || 50)}
+                  className="px-3.5 py-1.5 hover:bg-gray-100 text-gray-600 font-bold disabled:opacity-40 transition-colors"
+                  aria-label="Increase quantity"
                 >
                   +
                 </button>
               </div>
               {product.stock <= 10 && product.stock > 0 && (
-                <span className="text-xs text-amber-700 font-semibold">
-                  Only {product.stock} units left!
+                <span className="text-xs text-amber-700 font-bold animate-pulse">
+                  Only {product.stock} units left in stock!
                 </span>
               )}
             </div>
@@ -276,36 +659,93 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({ onAddToCar
             <div className="grid grid-cols-2 gap-3">
               <button
                 type="button"
-                onClick={() => onAddToCart(product, quantity)}
+                onClick={handleAddToCart}
                 disabled={isOutOfStock}
-                className={`py-3 px-4 rounded-md font-bold text-sm shadow-sm transition-colors text-center ${
+                className={`py-3.5 px-4 rounded-xl font-black text-xs md:text-sm shadow-xs transition-all flex items-center justify-center gap-2 ${
                   isOutOfStock
-                    ? 'bg-gray-200 text-gray-400 cursor-not-allowed'
-                    : 'border-2 border-[#174E37] text-[#174E37] bg-white hover:bg-emerald-50'
+                    ? 'bg-gray-100 text-gray-400 cursor-not-allowed border border-gray-200'
+                    : 'bg-amber-300 hover:bg-amber-500 text-gray-950 border border-amber-400 active:scale-[0.99] shadow-xs'
                 }`}
               >
-                Add to cart
+                <ShoppingBag className="w-4 h-4 text-gray-950" />
+                <span>Add to Cart</span>
               </button>
               <button
                 type="button"
                 onClick={handleBuyNow}
                 disabled={isOutOfStock}
-                className={`py-3 px-4 rounded-md font-bold text-sm shadow-sm transition-colors text-center ${
+                className={`py-3.5 px-4 rounded-xl font-bold text-xs md:text-sm shadow-md transition-all flex items-center justify-center gap-2 ${
                   isOutOfStock
-                    ? 'bg-gray-200 text-gray-400 cursor-not-allowed'
-                    : 'bg-[#174E37] text-white hover:bg-[#123E2C]'
+                    ? 'bg-gray-300 text-gray-500 cursor-not-allowed'
+                    : 'bg-[#174E37] hover:bg-[#123E2C] text-white active:scale-[0.99]'
                 }`}
               >
-                Buy now
+                <span>Buy Now</span>
+                <ArrowRight className="w-4 h-4" />
               </button>
             </div>
           </div>
 
+          {/* Quality & Trust Badges Strip (Matching Reference Image) */}
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-3 border-t border-gray-100">
+            <div className="flex items-center gap-2 p-2 rounded-lg bg-[#FAF9F6] border border-gray-100 text-left">
+              <Leaf className="w-4 h-4 text-[#174E37] flex-shrink-0" />
+              <div className="text-[10px] leading-tight">
+                <span className="font-bold text-gray-900 block">100% Herbal</span>
+                <span className="text-gray-500">Pure Extracts</span>
+              </div>
+            </div>
+            <div className="flex items-center gap-2 p-2 rounded-lg bg-[#FAF9F6] border border-gray-100 text-left">
+              <Award className="w-4 h-4 text-[#174E37] flex-shrink-0" />
+              <div className="text-[10px] leading-tight">
+                <span className="font-bold text-gray-900 block">GMP Certified</span>
+                <span className="text-gray-500">Quality Tested</span>
+              </div>
+            </div>
+            <div className="flex items-center gap-2 p-2 rounded-lg bg-[#FAF9F6] border border-gray-100 text-left">
+              <Truck className="w-4 h-4 text-[#174E37] flex-shrink-0" />
+              <div className="text-[10px] leading-tight">
+                <span className="font-bold text-gray-900 block">Free Shipping</span>
+                <span className="text-gray-500">Prepaid Orders</span>
+              </div>
+            </div>
+            <div className="flex items-center gap-2 p-2 rounded-lg bg-[#FAF9F6] border border-gray-100 text-left">
+              <ShieldCheck className="w-4 h-4 text-[#174E37] flex-shrink-0" />
+              <div className="text-[10px] leading-tight">
+                <span className="font-bold text-gray-900 block">COD Available</span>
+                <span className="text-gray-500">Pay at Doorstep</span>
+              </div>
+            </div>
+          </div>
+
+          {/* Free Ayurvedic Doctor Consultation Banner */}
+          {/* <div className="bg-emerald-900/90 text-white p-3.5 rounded-xl flex items-center justify-between gap-3 shadow-2xs">
+            <div className="flex items-center gap-2.5">
+              <div className="w-9 h-9 rounded-full bg-emerald-800 flex items-center justify-center flex-shrink-0">
+                <Stethoscope className="w-5 h-5 text-emerald-200" />
+              </div>
+              <div>
+                <h4 className="text-xs font-bold leading-tight">Free Ayurvedic Doctor Consultation</h4>
+                <p className="text-[10px] text-emerald-200 mt-0.5">
+                  Personalized dosage advice & diet charts with every order.
+                </p>
+              </div>
+            </div>
+            <a
+              href="https://wa.me/?text=Hello%20SidHerbs%20Doctor%2C%20I%20have%20a%20question%20about%20dosage"
+              target="_blank"
+              rel="noreferrer"
+              className="bg-amber-300 hover:bg-amber-500 text-gray-950 font-black text-[11px] px-3.5 py-1.5 rounded-lg whitespace-nowrap transition-colors shadow-xs"
+            >
+              Ask Vaidya
+            </a>
+          </div> */}
+
           {/* Delivery & Pincode Checker Card */}
-          <div className="bg-[#FAF9F6] border border-gray-200/90 rounded-lg p-3.5 md:p-4 space-y-3">
-            <div className="flex items-center gap-2 text-xs md:text-sm font-semibold text-gray-900">
+          <div className="bg-[#FAF9F6] border border-gray-200 rounded-xl p-3.5 space-y-2.5">
+            <div className="flex items-center gap-2 text-xs font-bold text-gray-800">
               <Truck className="w-4 h-4 text-[#174E37]" />
-              <span>Delivery & Pincode check</span>
+              <span>Check Delivery Pincode & Availability</span>
             </div>
             <form onSubmit={handleCheckDelivery} className="flex gap-2">
               <input
@@ -313,26 +753,26 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({ onAddToCar
                 maxLength={6}
                 value={pincode}
                 onChange={(e) => setPincode(e.target.value.replace(/\D/g, ''))}
-                placeholder="Enter 6-digit pincode"
-                className="w-full bg-white border border-gray-300 rounded px-3 py-1.5 text-xs md:text-sm font-medium focus:ring-1 focus:ring-[#174E37] outline-none"
+                placeholder="Enter 6-digit Pincode"
+                className="w-full bg-white border border-gray-300 rounded-lg px-3 py-2 text-xs font-semibold focus:ring-1 focus:ring-[#174E37] outline-none"
               />
               <button
                 type="submit"
                 disabled={pincode.length !== 6 || isCheckingPincode}
-                className="px-4 py-1.5 bg-[#174E37] hover:bg-[#123E2C] text-white font-semibold text-xs md:text-sm rounded transition-colors disabled:opacity-50"
+                className="px-4 py-2 bg-[#174E37] hover:bg-[#123E2C] text-white font-bold text-xs rounded-lg transition-colors disabled:opacity-50"
               >
                 {isCheckingPincode ? 'Checking...' : 'Check'}
               </button>
             </form>
 
             {pincodeResult && (
-              <div className="text-xs text-gray-700 space-y-1 pt-1 border-t border-gray-200/60">
-                <div className="flex items-center gap-1 text-emerald-800 font-semibold">
-                  <ShieldCheck className="w-3.5 h-3.5" />
-                  <span>Expected delivery: {pincodeResult.expectedDeliveryDate}</span>
+              <div className="text-[11px] text-gray-700 space-y-1 pt-1.5 border-t border-gray-200/80">
+                <div className="flex items-center gap-1.5 text-emerald-800 font-bold">
+                  <ShieldCheck className="w-3.5 h-3.5 text-emerald-600" />
+                  <span>Delivery to {pincode}: Expected in {pincodeResult.expectedDeliveryDate}</span>
                 </div>
                 <div className="text-gray-500">
-                  Cash on Delivery {pincodeResult.codAvailable ? 'available' : 'unavailable'} for this pincode.
+                  Cash on Delivery (COD) is {pincodeResult.codAvailable ? 'available' : 'unavailable'} for this location.
                 </div>
               </div>
             )}
@@ -340,40 +780,185 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({ onAddToCar
         </div>
       </div>
 
-      {/* Accordion Details Section (Matching Wireframe M2 on mobile & clean desktop tabs) */}
-      <div className="space-y-2 mb-5
-      ">
+
+
+      {/* 4. Images of Product at Bottom (Focus #3: A+ Marketing & Story Content) */}
+      <section className="mb-12 space-y-6">
+        <div className="text-center max-w-2xl mx-auto space-y-1">
+          <span className="text-xs font-bold text-[#174E37] uppercase tracking-wider flex items-center justify-center gap-1">
+            <Leaf className="w-3.5 h-3.5" />
+            <span>Formulation Deep-Dive</span>
+          </span>
+          <h2 className="text-xl md:text-2xl font-black text-gray-900 tracking-tight">
+            Product Story & Herbology Insights
+          </h2>
+          <p className="text-xs text-gray-500">
+            Discover the clinical evidence, botanical harvesting, and traditional Ayurvedic methodology behind {product.name}.
+          </p>
+        </div>
+
+        {/* Real Bottom Images Uploaded by Admin (if any) */}
+        {Array.isArray(product.bottomImages) && product.bottomImages.length > 0 && (
+          <div className="space-y-4">
+            {product.bottomImages.map((img: string, idx: number) => (
+              <div key={idx} className="w-full rounded-2xl overflow-hidden border border-gray-200/80 shadow-xs bg-white">
+                <img
+                  src={img}
+                  alt={`Product Story Banner ${idx + 1}`}
+                  className="w-full h-auto object-contain"
+                  onError={(e) => { (e.target as HTMLImageElement).src = '/dummy-product.jpg'; }}
+                />
+              </div>
+            ))}
+          </div>
+        )}
+
+        {/* Rich Ayurvedic Infographics & Story Cards (Matching Reference Image Stream) */}
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
+          {/* Card 1: Key Herbs & Botanical Extraction */}
+          <div className="bg-white p-5 rounded-2xl border border-gray-200/90 shadow-2xs space-y-3">
+            <div className="w-10 h-10 rounded-xl bg-emerald-100/80 flex items-center justify-center text-[#174E37]">
+              <Leaf className="w-5 h-5" />
+            </div>
+            <h3 className="font-extrabold text-base text-gray-900 tracking-tight">
+              Wildcrafted & Standardized Extracts
+            </h3>
+            <p className="text-xs text-gray-600 leading-relaxed">
+              Formulated using sustainably handpicked herbs at peak therapeutic potency. Processed via classical Bhavana Dravya decoction for maximum active bioavailability.
+            </p>
+            <div className="pt-2 border-t border-gray-100 flex items-center gap-1.5 text-[11px] font-bold text-emerald-800">
+              <Check className="w-3.5 h-3.5" />
+              <span>Zero Artificial Solvents</span>
+            </div>
+          </div>
+
+          {/* Card 2: 3-Stage Synergistic Benefits */}
+          <div className="bg-white p-5 rounded-2xl border border-gray-200/90 shadow-2xs space-y-3">
+            <div className="w-10 h-10 rounded-xl bg-amber-100/80 flex items-center justify-center text-amber-800">
+              <Sparkles className="w-5 h-5" />
+            </div>
+            <h3 className="font-extrabold text-base text-gray-900 tracking-tight">
+              Clinically Monitored Timeline
+            </h3>
+            <div className="space-y-2 text-xs text-gray-600">
+              <div className="flex items-start gap-2">
+                <span className="font-black text-amber-700 bg-amber-50 px-1.5 rounded text-[10px]">WEEKS 1-2</span>
+                <span className="text-[11px]">Systemic detox & digestive enzyme balancing.</span>
+              </div>
+              <div className="flex items-start gap-2">
+                <span className="font-black text-amber-700 bg-amber-50 px-1.5 rounded text-[10px]">WEEKS 3-4</span>
+                <span className="text-[11px]">Cellular absorption & enhanced daily vigor.</span>
+              </div>
+              <div className="flex items-start gap-2">
+                <span className="font-black text-emerald-800 bg-emerald-50 px-1.5 rounded text-[10px]">WEEKS 6+</span>
+                <span className="text-[11px]">Sustained Rasayana defense & organ balance.</span>
+              </div>
+            </div>
+          </div>
+
+          {/* Card 3: Quality Purity Guarantee */}
+          <div className="bg-white p-5 rounded-2xl border border-gray-200/90 shadow-2xs space-y-3">
+            <div className="w-10 h-10 rounded-xl bg-blue-100/80 flex items-center justify-center text-blue-800">
+              <ShieldCheck className="w-5 h-5" />
+            </div>
+            <h3 className="font-extrabold text-base text-gray-900 tracking-tight">
+              Third-Party Lab Certified
+            </h3>
+            <p className="text-xs text-gray-600 leading-relaxed">
+              Every batch undergoes strict HPLC analytical testing for absence of heavy metals (lead, arsenic, mercury) and microbial purity before release.
+            </p>
+            <div className="pt-2 border-t border-gray-100 flex items-center gap-1.5 text-[11px] font-bold text-blue-800">
+              <Check className="w-3.5 h-3.5" />
+              <span>Ayush Standard Verified</span>
+            </div>
+          </div>
+        </div>
+
+        {/* Comparison Table (SidHerbs vs Generic Market Brands) */}
+        <div className="bg-white rounded-2xl border border-gray-200/90 p-5 md:p-6 shadow-2xs overflow-x-auto">
+          <h3 className="font-black text-sm md:text-base text-gray-900 mb-3 text-center md:text-left">
+            Why SidHerbs Stands Apart
+          </h3>
+          <table className="w-full text-xs text-left border-collapse">
+            <thead>
+              <tr className="border-b border-gray-200">
+                <th className="py-2.5 font-bold text-gray-500 uppercase tracking-wide">Purity Attribute</th>
+                <th className="py-2.5 font-black text-[#174E37] bg-emerald-50/60 px-3 rounded-t-lg">SidHerbs Formula</th>
+                <th className="py-2.5 font-medium text-gray-400 px-3">Conventional Brands</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-gray-100">
+              <tr>
+                <td className="py-2.5 font-semibold text-gray-800">Herbal Concentration</td>
+                <td className="py-2.5 font-bold text-[#174E37] bg-emerald-50/60 px-3">High Active Botanical Yield (10:1)</td>
+                <td className="py-2.5 text-gray-500 px-3">Diluted Crushed Powders</td>
+              </tr>
+              <tr>
+                <td className="py-2.5 font-semibold text-gray-800">Artificial Sweeteners & Sugar</td>
+                <td className="py-2.5 font-bold text-[#174E37] bg-emerald-50/60 px-3">Zero Added Sugar or Flavors</td>
+                <td className="py-2.5 text-gray-500 px-3">Often contains High-Fructose Syrup</td>
+              </tr>
+              <tr>
+                <td className="py-2.5 font-semibold text-gray-800">Heavy Metal Screening</td>
+                <td className="py-2.5 font-bold text-[#174E37] bg-emerald-50/60 px-3">100% Passed ICP-MS Testing</td>
+                <td className="py-2.5 text-gray-500 px-3">Rarely Verified / Generic</td>
+              </tr>
+              <tr>
+                <td className="py-2.5 font-semibold text-gray-800">Formulation Origin</td>
+                <td className="py-2.5 font-bold text-[#174E37] bg-emerald-50/60 px-3">Traditional Classical Shastra</td>
+                <td className="py-2.5 text-gray-500 px-3">Commercial Bulk Blends</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      {/* 5. Accordion Specifications & Details */}
+      <section className="mb-12 space-y-2">
+        <h2 className="text-base md:text-lg font-black text-gray-900 tracking-tight mb-3">
+          Detailed Specifications & Usage Guide
+        </h2>
+
         {/* 1. Description */}
-        <div className="border border-gray-200 rounded-lg bg-white overflow-hidden shadow-xs">
+        <div className="border border-gray-200/90 rounded-xl bg-white overflow-hidden shadow-2xs">
           <button
             type="button"
             onClick={() => toggleAccordion('description')}
-            className="w-full p-3 flex items-center justify-between text-left font-bold text-sm md:text-base text-gray-900 hover:bg-gray-50"
+            className="w-full p-4 flex items-center justify-between text-left font-bold text-xs md:text-sm text-gray-900 hover:bg-gray-50 transition-colors"
           >
-            <span>Description</span>
-            {openAccordions.description ? <ChevronUp className="w-5 h-5 text-gray-500" /> : <ChevronDown className="w-5 h-5 text-gray-500" />}
+            <span className="flex items-center gap-2">
+              <Leaf className="w-4 h-4 text-[#174E37]" />
+              <span>About this Ayurvedic Formulation</span>
+            </span>
+            {openAccordions.description ? <ChevronUp className="w-4 h-4 text-gray-500" /> : <ChevronDown className="w-4 h-4 text-gray-500" />}
           </button>
           {openAccordions.description && (
-            <div className="px-4 pb-4 pt-1 text-xs md:text-sm text-gray-700 leading-relaxed border-t border-gray-100">
+            <div className="px-5 pb-5 pt-1 text-xs md:text-sm text-gray-700 leading-relaxed border-t border-gray-100">
               {product.description || 'Advanced standardized herbal supplement designed for natural health and bodily balance.'}
             </div>
           )}
         </div>
 
-        {/* 2. Uses and benefits */}
-        <div className="border border-gray-200 rounded-lg bg-white overflow-hidden shadow-xs">
+        {/* 2. Uses and Benefits */}
+        <div className="border border-gray-200/90 rounded-xl bg-white overflow-hidden shadow-2xs">
           <button
             type="button"
             onClick={() => toggleAccordion('uses')}
-            className="w-full p-3 flex items-center justify-between text-left font-bold text-sm md:text-base text-gray-900 hover:bg-gray-50"
+            className="w-full p-4 flex items-center justify-between text-left font-bold text-xs md:text-sm text-gray-900 hover:bg-gray-50 transition-colors"
           >
-            <span>Uses and benefits</span>
-            {openAccordions.uses ? <ChevronUp className="w-5 h-5 text-gray-500" /> : <ChevronDown className="w-5 h-5 text-gray-500" />}
+            <span className="flex items-center gap-2">
+              <Sparkles className="w-4 h-4 text-[#174E37]" />
+              <span>Targeted Uses & Therapeutic Benefits</span>
+            </span>
+            {openAccordions.uses ? <ChevronUp className="w-4 h-4 text-gray-500" /> : <ChevronDown className="w-4 h-4 text-gray-500" />}
           </button>
           {openAccordions.uses && (
-            <div className="px-4 pb-4 pt-1 text-xs md:text-sm text-gray-700 leading-relaxed border-t border-gray-100">
+            <div className="px-5 pb-5 pt-1 text-xs md:text-sm text-gray-700 leading-relaxed border-t border-gray-100">
               <ul className="list-disc pl-5 space-y-1.5">
-                {(product.uses && Array.isArray(product.uses) ? product.uses : [product.shortBenefit || 'Supports immune balance and systemic vitality.']).map((u: string, idx: number) => (
+                {(product.uses && Array.isArray(product.uses) && product.uses.length > 0
+                  ? product.uses
+                  : [product.shortBenefit || 'Supports immune balance and systemic vitality.']
+                ).map((u: string, idx: number) => (
                   <li key={idx}>{u}</li>
                 ))}
               </ul>
@@ -381,159 +966,481 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({ onAddToCar
           )}
         </div>
 
-        {/* 3. Directions and dosage */}
-        <div className="border border-gray-200 rounded-lg bg-white overflow-hidden shadow-xs">
+        {/* 3. Directions and Dosage */}
+        <div className="border border-gray-200/90 rounded-xl bg-white overflow-hidden shadow-2xs">
           <button
             type="button"
             onClick={() => toggleAccordion('directions')}
-            className="w-full p-3 flex items-center justify-between text-left font-bold text-sm md:text-base text-gray-900 hover:bg-gray-50"
+            className="w-full p-4 flex items-center justify-between text-left font-bold text-xs md:text-sm text-gray-900 hover:bg-gray-50 transition-colors"
           >
-            <span>Directions and dosage</span>
-            {openAccordions.directions ? <ChevronUp className="w-5 h-5 text-gray-500" /> : <ChevronDown className="w-5 h-5 text-gray-500" />}
+            <span className="flex items-center gap-2">
+              <Stethoscope className="w-4 h-4 text-[#174E37]" />
+              <span>Directions for Consumption & Daily Dosage</span>
+            </span>
+            {openAccordions.directions ? <ChevronUp className="w-4 h-4 text-gray-500" /> : <ChevronDown className="w-4 h-4 text-gray-500" />}
           </button>
           {openAccordions.directions && (
-            <div className="px-4 pb-4 pt-1 text-xs md:text-sm text-gray-700 leading-relaxed border-t border-gray-100">
-              {product.directions || 'Take 1 tablet twice daily 30 minutes before meals with warm water, or as advised by your healthcare physician.'}
+            <div className="px-5 pb-5 pt-1 text-xs md:text-sm text-gray-700 leading-relaxed border-t border-gray-100">
+              <p>{product.directions || 'Take 1 to 2 units daily with warm water 30 minutes before meals, or as directed by an Ayurvedic physician.'}</p>
             </div>
           )}
         </div>
 
-        {/* 4. Composition */}
-        <div className="border border-gray-200 rounded-lg bg-white overflow-hidden shadow-xs">
+        {/* 4. Composition & Actives */}
+        <div className="border border-gray-200/90 rounded-xl bg-white overflow-hidden shadow-2xs">
           <button
             type="button"
             onClick={() => toggleAccordion('composition')}
-            className="w-full p-3 flex items-center justify-between text-left font-bold text-sm md:text-base text-gray-900 hover:bg-gray-50"
+            className="w-full p-4 flex items-center justify-between text-left font-bold text-xs md:text-sm text-gray-900 hover:bg-gray-50 transition-colors"
           >
-            <span>Composition</span>
-            {openAccordions.composition ? <ChevronUp className="w-5 h-5 text-gray-500" /> : <ChevronDown className="w-5 h-5 text-gray-500" />}
+            <span className="flex items-center gap-2">
+              <Award className="w-4 h-4 text-[#174E37]" />
+              <span>Composition & Ingredients</span>
+            </span>
+            {openAccordions.composition ? <ChevronUp className="w-4 h-4 text-gray-500" /> : <ChevronDown className="w-4 h-4 text-gray-500" />}
           </button>
           {openAccordions.composition && (
-            <div className="px-4 pb-4 pt-1 text-xs md:text-sm text-gray-700 leading-relaxed border-t border-gray-100">
-              {product.composition || 'Standardized active extracts. 100% vegetarian capsule shell.'}
+            <div className="px-5 pb-5 pt-1 text-xs md:text-sm text-gray-700 leading-relaxed border-t border-gray-100">
+              <p>{product.composition || '100% pure standardized herbal extract composition. Vegetarian formulation.'}</p>
             </div>
           )}
         </div>
 
-        {/* 5. Side effects and warnings */}
-        <div className="border border-gray-200 rounded-lg bg-white overflow-hidden shadow-xs">
+        {/* 5. Side Effects & Warnings */}
+        <div className="border border-gray-200/90 rounded-xl bg-white overflow-hidden shadow-2xs">
           <button
             type="button"
             onClick={() => toggleAccordion('sideEffects')}
-            className="w-full p-3 flex items-center justify-between text-left font-bold text-sm md:text-base text-gray-900 hover:bg-gray-50"
+            className="w-full p-4 flex items-center justify-between text-left font-bold text-xs md:text-sm text-gray-900 hover:bg-gray-50 transition-colors"
           >
-            <span>Side effects and warnings</span>
-            {openAccordions.sideEffects ? <ChevronUp className="w-5 h-5 text-gray-500" /> : <ChevronDown className="w-5 h-5 text-gray-500" />}
+            <span className="flex items-center gap-2">
+              <ShieldCheck className="w-4 h-4 text-[#174E37]" />
+              <span>Safety Instructions & Storage</span>
+            </span>
+            {openAccordions.sideEffects ? <ChevronUp className="w-4 h-4 text-gray-500" /> : <ChevronDown className="w-4 h-4 text-gray-500" />}
           </button>
           {openAccordions.sideEffects && (
-            <div className="px-4 pb-4 pt-1 text-xs md:text-sm text-gray-700 leading-relaxed border-t border-gray-100">
-              <p><strong>Side effects:</strong> {product.sideEffects || 'Generally well tolerated with no reported adverse reactions.'}</p>
-              <p className="mt-2"><strong>Warnings:</strong> {product.warnings || 'Consult your physician if pregnant, lactating, or on prescription medication.'}</p>
+            <div className="px-5 pb-5 pt-1 text-xs md:text-sm text-gray-700 leading-relaxed border-t border-gray-100 space-y-2">
+              <p><strong>Side Effects:</strong> {product.sideEffects || 'Pure herbal preparation with no known adverse side effects when consumed in recommended dosage.'}</p>
+              <p><strong>Warnings:</strong> {product.warnings || 'If pregnant, nursing, or undergoing specific clinical medication, consult a healthcare professional before use.'}</p>
+              <p><strong>Storage:</strong> Store in a cool, dry place away from direct sunlight. Keep bottle tightly closed.</p>
             </div>
           )}
         </div>
+      </section>
 
-        {/* 6. Reviews */}
-        <div className="border border-gray-200 rounded-lg bg-white overflow-hidden shadow-xs">
-          <button
-            type="button"
-            onClick={() => toggleAccordion('reviews')}
-            className="w-full p-3 flex items-center justify-between text-left font-bold text-sm md:text-base text-gray-900 hover:bg-gray-50"
-          >
-            <span>Reviews ({product.reviewCount || 120})</span>
-            {openAccordions.reviews ? <ChevronUp className="w-5 h-5 text-gray-500" /> : <ChevronDown className="w-5 h-5 text-gray-500" />}
-          </button>
-          {openAccordions.reviews && (
-            <div className="px-4 pb-4 pt-1 text-xs md:text-sm text-gray-700 leading-relaxed border-t border-gray-100 space-y-3">
-              <div className="p-3 bg-gray-50 rounded border border-gray-200">
-                <div className="flex items-center justify-between">
-                  <span className="font-bold text-gray-900">Ramesh K.</span>
-                  <span className="text-[11px] text-gray-400">15 Nov 2026</span>
-                </div>
-                <div className="flex items-center text-amber-500 my-1">
-                  {[...Array(5)].map((_, i) => (
-                    <Star key={i} className="w-3.5 h-3.5 fill-amber-400 text-amber-400" />
-                  ))}
-                </div>
-                <p className="text-gray-600">
-                  Noticed significant health improvement within two weeks of regular use. Genuine quality.
-                </p>
+      {/* 6. Reviews & Rating System (Focus #4: Matching Reference Screenshot) */}
+      <section id="reviews-section" className="mb-14 scroll-mt-20">
+        <div className="bg-white rounded-2xl border border-gray-200/90 p-3 md:p-8 shadow-2xs space-y-6">
+          <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-6 border-b border-gray-100">
+            <div>
+              <span className="text-xs font-bold text-[#174E37] uppercase tracking-wider flex items-center gap-1">
+                <Star className="w-3.5 h-3.5 fill-[#174E37]" />
+                <span>Verified Feedback</span>
+              </span>
+              <h2 className="text-xl md:text-2xl font-black text-gray-900 tracking-tight mt-0.5">
+                Customer Ratings & Experiences
+              </h2>
+            </div>
+            <button
+              type="button"
+              onClick={() => setIsWriteReviewOpen(true)}
+              className="bg-[#174E37] hover:bg-[#123E2C] text-white font-bold text-xs md:text-sm px-5 py-2.5 rounded-xl shadow-xs transition-colors self-start md:self-auto flex items-center gap-2"
+            >
+              <MessageSquare className="w-4 h-4" />
+              <span>Write a Review</span>
+            </button>
+          </div>
+
+          {/* Rating Breakdown & Score Card */}
+          <div className="grid grid-cols-1 md:grid-cols-12 gap-8 items-center bg-[#FAF9F6] p-6 rounded-2xl border border-gray-200/80">
+            {/* Big Rating Number */}
+            <div className="md:col-span-4 text-center md:border-r md:border-gray-200/80 md:pr-6">
+              <div className="text-5xl font-black text-gray-900 tracking-tight">{averageRating}</div>
+              <div className="flex items-center justify-center text-amber-400 my-2">
+                {[...Array(5)].map((_, i) => (
+                  <Star
+                    key={i}
+                    className={`w-5 h-5 ${
+                      i < Math.floor(averageRating) ? 'fill-amber-400 text-amber-400' : 'text-gray-300'
+                    }`}
+                  />
+                ))}
               </div>
+              <div className="text-xs font-semibold text-gray-500">
+                Based on {totalReviewsCount} verified buyers
+              </div>
+              <div className="mt-2 text-[11px] text-emerald-800 font-bold bg-emerald-100/70 py-0.5 px-2 rounded-full inline-block">
+                98% would recommend this product
+              </div>
+            </div>
 
-              <div className="p-3 bg-gray-50 rounded border border-gray-200">
-                <div className="flex items-center justify-between">
-                  <span className="font-bold text-gray-900">Dr. Ananya Sen</span>
-                  <span className="text-[10px] text-emerald-800 bg-emerald-100 px-2 py-0.5 rounded font-semibold">
-                    Verified Medical Practitioner
+            {/* Rating Distribution Bars */}
+            <div className="md:col-span-8 space-y-2">
+              {ratingCounts.map(({ stars, count, percentage }) => (
+                <div key={stars} className="flex items-center gap-3 text-xs">
+                  <span className="w-12 font-bold text-gray-700 flex items-center gap-1">
+                    <span>{stars}</span>
+                    <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-400" />
+                  </span>
+                  <div className="flex-1 h-2.5 bg-gray-200 rounded-full overflow-hidden">
+                    <div
+                      className="h-full bg-amber-300 rounded-full transition-all duration-500"
+                      style={{ width: `${percentage}%` }}
+                    />
+                  </div>
+                  <span className="w-10 text-right text-gray-500 font-mono text-[11px]">
+                    {count}
                   </span>
                 </div>
-                <div className="flex items-center text-amber-500 my-1">
-                  {[...Array(5)].map((_, i) => (
-                    <Star key={i} className="w-3.5 h-3.5 fill-amber-400 text-amber-400" />
-                  ))}
-                </div>
-                <p className="text-gray-600">
-                  Standardized active extract composition with pharmaceutical grade lab certification. Highly recommended.
-                </p>
-              </div>
+              ))}
             </div>
-          )}
-        </div>
-      </div>
+          </div>
 
-      {/* Similar products horizontal scroll (Matching Wireframe M2) */}
-      <div className="mt-8 mb-6">
-        <h2 className="text-lg md:text-xl font-bold text-gray-900 mb-3">Similar products</h2>
-        <div className="flex gap-3 overflow-x-auto pb-3 scrollbar-none">
-          {(product.substitutes || [
-            { id: 'sub_1', name: 'DiaBalance Herbal Tabs', brand: 'HerbMed', price: 499, image: '/dummy-product.jpg', slug: 'glucocare-forte-diabetes-care' },
-            { id: 'sub_2', name: 'SugarRegulate Max', brand: 'CarePlus', price: 540, image: '/dummy-product.jpg', slug: 'glucocare-forte-diabetes-care' },
-            { id: 'sub_3', name: 'GlucoShield Pure', brand: 'Vedanta Health', price: 515, image: '/dummy-product.jpg', slug: 'glucocare-forte-diabetes-care' }
-          ]).map((sub: any) => (
-            <Link
-              key={sub.id}
-              to={`/product/${sub.slug}`}
-              className="flex-shrink-0 w-36 md:w-44 bg-white border border-gray-200 rounded-lg p-3 hover:shadow-md transition-shadow"
+          {/* Filter Pills */}
+          <div className="flex items-center gap-2 flex-wrap pt-2">
+            <span className="text-xs font-bold text-gray-500 mr-1">Filter By:</span>
+            <button
+              type="button"
+              onClick={() => setReviewFilter('all')}
+              className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${
+                reviewFilter === 'all'
+                  ? 'bg-[#174E37] text-white shadow-xs'
+                  : 'bg-gray-100 text-gray-600 hover:bg-gray-200'
+              }`}
             >
-              <div className="w-full aspect-square bg-[#FAF9F6] rounded mb-2 overflow-hidden flex items-center justify-center p-2">
-                <img
-                  src={sub.image || '/dummy-product.jpg'}
-                  alt={sub.name}
-                  className="w-full h-full object-contain mix-blend-multiply"
-                  onError={(e) => { (e.target as HTMLImageElement).src = '/dummy-product.jpg'; }}
-                />
-              </div>
-              <div className="text-[11px] text-gray-500 truncate">{sub.brand}</div>
-              <div className="text-xs font-bold text-gray-900 truncate">{sub.name}</div>
-              <div className="text-xs font-semibold text-[#174E37] mt-1">Rs. {sub.price}</div>
-            </Link>
-          ))}
-        </div>
-      </div>
+              All ({reviews.length})
+            </button>
+            <button
+              type="button"
+              onClick={() => setReviewFilter('5')}
+              className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-1 ${
+                reviewFilter === '5'
+                  ? 'bg-[#174E37] text-white shadow-xs'
+                  : 'bg-gray-100 text-gray-600 hover:bg-gray-200'
+              }`}
+            >
+              <span>5 Stars</span>
+              <Star className="w-3 h-3 fill-current" />
+            </button>
+            <button
+              type="button"
+              onClick={() => setReviewFilter('4')}
+              className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-1 ${
+                reviewFilter === '4'
+                  ? 'bg-[#174E37] text-white shadow-xs'
+                  : 'bg-gray-100 text-gray-600 hover:bg-gray-200'
+              }`}
+            >
+              <span>4 Stars</span>
+              <Star className="w-3 h-3 fill-current" />
+            </button>
+            <button
+              type="button"
+              onClick={() => setReviewFilter('verified')}
+              className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${
+                reviewFilter === 'verified'
+                  ? 'bg-[#174E37] text-white shadow-xs'
+                  : 'bg-gray-100 text-gray-600 hover:bg-gray-200'
+              }`}
+            >
+              Verified Buyers Only
+            </button>
+          </div>
 
-      {/* Sticky Bottom Action Bar on Mobile (Matching Wireframe M2) */}
-      <div className="md:hidden fixed bottom-14 left-0 right-0 z-30 bg-[#FFFFFF] border-t border-gray-300/80 p-2 shadow-lg">
-        <div className="grid grid-cols-2 gap-3">
-          <button
-            type="button"
-            onClick={() => onAddToCart(product, quantity)}
-            disabled={isOutOfStock}
-            className={`py-2.5 rounded-lg border-2 border-[#174E37] text-[#174E37] bg-white font-bold text-sm shadow-xs transition-colors text-center ${
-              isOutOfStock ? 'opacity-50 cursor-not-allowed' : 'hover:bg-emerald-50'
-            }`}
-          >
-            Add to cart
-          </button>
-          <button
-            type="button"
-            onClick={handleBuyNow}
-            disabled={isOutOfStock}
-            className={`py-2.5 rounded-lg bg-[#174E37] text-white font-bold text-sm shadow-xs transition-colors text-center ${
-              isOutOfStock ? 'bg-gray-400 cursor-not-allowed' : 'hover:bg-[#123E2C]'
-            }`}
-          >
-            Buy now
-          </button>
+          {/* Individual Reviews List */}
+          <div className="space-y-4 pt-2">
+            {filteredReviews.length === 0 ? (
+              <div className="text-center py-10 bg-[#FAF9F6] rounded-xl border border-dashed border-gray-300">
+                <MessageSquare className="w-8 h-8 text-gray-300 mx-auto mb-2" />
+                <h4 className="text-sm font-bold text-gray-800">No Reviews Match Filter</h4>
+                <p className="text-xs text-gray-500 mt-1">Be the first to share your experience with this formulation!</p>
+                <button
+                  type="button"
+                  onClick={() => setIsWriteReviewOpen(true)}
+                  className="mt-3 text-xs font-bold text-[#174E37] hover:underline"
+                >
+                  Write a Review Now →
+                </button>
+              </div>
+            ) : (
+              filteredReviews.map((rev: any, idx: number) => (
+                <div
+                  key={rev.id || idx}
+                  className="p-4 md:p-5 bg-white rounded-xl border border-gray-200/90 shadow-2xs space-y-2.5 transition-shadow hover:shadow-xs"
+                >
+                  <div className="flex items-center justify-between">
+                    <div className="flex items-center gap-2.5">
+                      <div className="w-8 h-8 rounded-full bg-emerald-100 text-[#174E37] font-black text-xs flex items-center justify-center">
+                        {(rev.userName || 'Verified Buyer').charAt(0).toUpperCase()}
+                      </div>
+                      <div>
+                        <div className="flex items-center gap-2">
+                          <span className="font-extrabold text-xs md:text-sm text-gray-900">
+                            {rev.userName || 'Verified Buyer'}
+                          </span>
+                          {rev.isVerified && (
+                            <span className="inline-flex items-center gap-1 text-[10px] text-emerald-800 bg-emerald-100/80 px-2 py-0.5 rounded-full font-bold">
+                              <CheckCircle2 className="w-3 h-3 text-emerald-600" />
+                              <span>Verified Buyer</span>
+                            </span>
+                          )}
+                        </div>
+                        {rev.label && (
+                          <span className="text-[10px] text-gray-500 font-medium block">
+                            {rev.label}
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                    {rev.createdAt && (
+                      <span className="text-[11px] text-gray-400">
+                        {new Date(rev.createdAt).toLocaleDateString()}
+                      </span>
+                    )}
+                  </div>
+
+                  {/* Rating Stars */}
+                  <div className="flex items-center text-amber-400">
+                    {[...Array(5)].map((_, i) => (
+                      <Star
+                        key={i}
+                        className={`w-3.5 h-3.5 ${
+                          i < Math.floor(rev.rating) ? 'fill-amber-400 text-amber-400' : 'text-gray-300'
+                        }`}
+                      />
+                    ))}
+                  </div>
+
+                  {/* Review Title & Body */}
+                  {rev.title && (
+                    <h5 className="font-bold text-xs md:text-sm text-gray-900">{rev.title}</h5>
+                  )}
+                  <p className="text-xs md:text-sm text-gray-700 leading-relaxed">{rev.text}</p>
+
+                  {/* Helpful Vote Button */}
+                  <div className="pt-2 flex items-center justify-between border-t border-gray-100 text-[11px] text-gray-500">
+                    <span>Did you find this review helpful?</span>
+                    <button
+                      type="button"
+                      onClick={() => handleHelpfulClick(rev.id)}
+                      disabled={helpfulVoted[rev.id]}
+                      className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-[11px] font-semibold transition-colors ${
+                        helpfulVoted[rev.id]
+                          ? 'bg-emerald-50 text-emerald-800 border border-emerald-200'
+                          : 'bg-gray-50 hover:bg-gray-100 text-gray-700 border border-gray-200'
+                      }`}
+                    >
+                      <ThumbsUp className="w-3 h-3" />
+                      <span>{helpfulVoted[rev.id] ? 'Thank You!' : `Helpful (${rev.helpfulCount || 0})`}</span>
+                    </button>
+                  </div>
+                </div>
+              ))
+            )}
+          </div>
+        </div>
+      </section>
+
+      {/* Write a Review Modal Form */}
+      {isWriteReviewOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs">
+          <div className="bg-white rounded-2xl max-w-lg w-full p-6 shadow-2xl border border-gray-200 space-y-4">
+            <div className="flex items-center justify-between pb-3 border-b border-gray-100">
+              <h3 className="text-base font-bold text-gray-900 flex items-center gap-2">
+                <Star className="w-4 h-4 text-amber-500 fill-amber-500" />
+                <span>Write a Customer Review</span>
+              </h3>
+              <button
+                type="button"
+                onClick={() => setIsWriteReviewOpen(false)}
+                className="text-gray-400 hover:text-gray-600 text-sm font-bold"
+              >
+                ✕
+              </button>
+            </div>
+
+            {reviewSubmitMessage ? (
+              <div className="p-4 bg-emerald-50 border border-emerald-200 rounded-xl text-center space-y-2">
+                <CheckCircle2 className="w-8 h-8 text-emerald-600 mx-auto" />
+                <p className="text-xs font-bold text-emerald-900">{reviewSubmitMessage}</p>
+              </div>
+            ) : (
+              <form onSubmit={handleReviewSubmit} className="space-y-4 text-xs md:text-sm">
+                <div>
+                  <label className="block font-bold text-gray-700 mb-1">Your Rating *</label>
+                  <div className="flex items-center gap-1.5">
+                    {[1, 2, 3, 4, 5].map((star) => (
+                      <button
+                        key={star}
+                        type="button"
+                        onMouseEnter={() => setNewReviewHoverRating(star)}
+                        onMouseLeave={() => setNewReviewHoverRating(0)}
+                        onClick={() => setNewReviewRating(star)}
+                        className="p-1 focus:outline-none transition-transform hover:scale-110"
+                      >
+                        <Star
+                          className={`w-6 h-6 ${
+                            (newReviewHoverRating || newReviewRating) >= star
+                              ? 'fill-amber-400 text-amber-400'
+                              : 'text-gray-300'
+                          }`}
+                        />
+                      </button>
+                    ))}
+                    <span className="text-xs font-bold text-gray-700 ml-2">
+                      {newReviewHoverRating || newReviewRating} / 5 Stars
+                    </span>
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block font-bold text-gray-700 mb-1">Your Name *</label>
+                  <input
+                    type="text"
+                    required
+                    placeholder="e.g. Priya Sharma"
+                    value={newReviewName}
+                    onChange={(e) => setNewReviewName(e.target.value)}
+                    className="w-full border border-gray-300 rounded-lg p-2.5 focus:border-[#174E37] focus:ring-1 focus:ring-[#174E37] outline-none"
+                  />
+                </div>
+
+                <div>
+                  <label className="block font-bold text-gray-700 mb-1">Review Headline (Optional)</label>
+                  <input
+                    type="text"
+                    placeholder="e.g. Excellent natural relief for my daily vitality!"
+                    value={newReviewTitle}
+                    onChange={(e) => setNewReviewTitle(e.target.value)}
+                    className="w-full border border-gray-300 rounded-lg p-2.5 focus:border-[#174E37] focus:ring-1 focus:ring-[#174E37] outline-none"
+                  />
+                </div>
+
+                <div>
+                  <label className="block font-bold text-gray-700 mb-1">Your Detailed Experience *</label>
+                  <textarea
+                    required
+                    rows={4}
+                    placeholder="Describe how this herbal product helped your wellness, taste, packaging, or results..."
+                    value={newReviewText}
+                    onChange={(e) => setNewReviewText(e.target.value)}
+                    className="w-full border border-gray-300 rounded-lg p-2.5 focus:border-[#174E37] focus:ring-1 focus:ring-[#174E37] outline-none"
+                  />
+                </div>
+
+                <div className="flex items-center justify-end gap-2 pt-2 border-t border-gray-100">
+                  <button
+                    type="button"
+                    onClick={() => setIsWriteReviewOpen(false)}
+                    className="px-4 py-2 border border-gray-300 text-gray-700 font-bold rounded-lg hover:bg-gray-50 text-xs"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={isSubmittingReview || !newReviewName.trim() || !newReviewText.trim()}
+                    className="px-5 py-2 bg-[#174E37] hover:bg-[#123E2C] text-white font-bold rounded-lg text-xs shadow-xs disabled:opacity-50 transition-colors"
+                  >
+                    {isSubmittingReview ? 'Submitting...' : 'Submit Verified Review'}
+                  </button>
+                </div>
+              </form>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* 7. Similar & Recommended Formulations */}
+      {similarProducts.length > 0 && (
+        <section className="mt-8 mb-6">
+          <div className="flex items-center justify-between mb-4">
+            <div>
+              <h2 className="text-lg md:text-xl font-black text-gray-900 tracking-tight">
+                Recommended Complementary Formulations
+              </h2>
+              <p className="text-xs text-gray-500 mt-0.5">Explore related Ayurvedic remedies from this category</p>
+            </div>
+            <Link to="/" className="text-xs font-bold text-[#174E37] hover:underline flex items-center gap-1">
+              <span>View All</span>
+              <ArrowRight className="w-3.5 h-3.5" />
+            </Link>
+          </div>
+
+          <div className="flex gap-4 overflow-x-auto pb-4 scrollbar-none">
+            {similarProducts.map((sub: any) => (
+              <Link
+                key={sub.id}
+                to={`/product/${sub.slug}`}
+                className="flex-shrink-0 w-44 md:w-52 bg-white border border-gray-200/90 rounded-2xl p-3.5 hover:shadow-md transition-shadow group flex flex-col justify-between"
+              >
+                <div>
+                  <div className="w-full aspect-square bg-[#FAF9F6] rounded-xl mb-2.5 overflow-hidden flex items-center justify-center p-2 group-hover:scale-105 transition-transform">
+                    <img
+                      src={sub.primaryImage || '/dummy-product.jpg'}
+                      alt={sub.name}
+                      className="w-full h-full object-contain mix-blend-multiply"
+                      onError={(e: React.SyntheticEvent<HTMLImageElement, Event>) => {
+                        (e.target as HTMLImageElement).src = '/dummy-product.jpg';
+                      }}
+                    />
+                  </div>
+                  <div className="text-[10px] text-gray-500 font-bold uppercase tracking-wider truncate">
+                    {sub.brandName || sub.brand || sub.manufacturer}
+                  </div>
+                  <div className="text-xs font-black text-gray-900 line-clamp-2 mt-0.5 group-hover:text-[#174E37] transition-colors">
+                    {sub.name}
+                  </div>
+                </div>
+                <div className="mt-2.5 pt-2 border-t border-gray-100 flex items-center justify-between">
+                  <span className="text-xs font-extrabold text-gray-900">₹{sub.price}</span>
+                  <span className="text-[10px] font-bold text-[#174E37] bg-emerald-50 px-2 py-0.5 rounded">
+                    View Details
+                  </span>
+                </div>
+              </Link>
+            ))}
+          </div>
+        </section>
+      )}
+
+      {/* 8. Sticky Bottom Action Bar on Mobile */}
+      <div className="md:hidden fixed bottom-0 left-0 right-0 z-40 bg-white border-t border-gray-200 p-2 shadow-lg">
+        <div className="flex items-center justify-between gap-3">
+          <div className="min-w-0">
+            <span className="text-[11px] text-gray-500 block truncate font-medium">{product.name}</span>
+            <div className="flex items-baseline gap-1.5">
+              <span className="text-base font-black text-gray-900">₹{currentPackPrice}</span>
+              {currentPackMrp > currentPackPrice && (
+                <span className="text-[10px] text-gray-400 line-through">₹{currentPackMrp}</span>
+              )}
+            </div>
+          </div>
+          <div className="flex items-center gap-2 flex-shrink-0">
+            <button
+              type="button"
+              onClick={handleAddToCart}
+              disabled={isOutOfStock}
+              className={`py-1.5 px-3 rounded-xl font-black text-sm shadow-xs transition-colors flex items-center gap-1.5 ${
+                isOutOfStock
+                  ? 'opacity-50 cursor-not-allowed bg-gray-200 text-gray-500'
+                  : 'bg-amber-300 hover:bg-amber-500 text-gray-950 border border-amber-400 active:scale-95'
+              }`}
+            >
+              {/* <ShoppingBag className="w-3.5 h-3.5 text-gray-950" /> */}
+              <span>Add to Cart</span>
+            </button>
+            <button
+              type="button"
+              onClick={handleBuyNow}
+              disabled={isOutOfStock}
+              className={`py-1.5 px-3 rounded-xl bg-[#174E37] text-white font-bold text-sm shadow-xs transition-colors ${
+                isOutOfStock ? 'bg-gray-400 cursor-not-allowed' : 'hover:bg-[#123E2C] active:scale-95'
+              }`}
+            >
+              Buy Now
+            </button>
+          </div>
         </div>
       </div>
     </div>

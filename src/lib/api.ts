@@ -1,5 +1,3 @@
-import { FALLBACK_PRODUCTS } from './fallbackProducts';
-
 const API_BASE = '/api/v1';
 
 // Session management
@@ -83,21 +81,42 @@ async function request<T>(endpoint: string, options: RequestInit = {}): Promise<
 
 export const api = {
   // Catalog
-  getCategories: async () => {
+  getCategories: async (includeHidden: boolean = false) => {
     try {
-      return await request<{ success: boolean; data: any[] }>('/categories');
-    } catch {
-      return {
-        success: true,
-        data: [
-          { id: 'cat_tablets', name: 'Tablets', slug: 'tablets', count: 28 },
-          { id: 'cat_syrups', name: 'Syrups and juices', slug: 'syrups-and-juices', count: 76 },
-          { id: 'cat_powders', name: 'Powders', slug: 'powders', count: 57 },
-          { id: 'cat_combos', name: 'Combos', slug: 'combos', count: 102 }
-        ]
-      };
+      const qs = includeHidden ? '?includeHidden=true' : '';
+      const res = await request<{ success: boolean; data: any[] }>(`/categories${qs}`);
+      if (res && res.success && Array.isArray(res.data)) return res;
+    } catch (e: any) {
+      console.warn('getCategories API error:', e.message);
     }
+    return { success: true, data: [] };
   },
+  getAdminCategories: async () => {
+    try {
+      const res = await request<{ success: boolean; data: any[] }>('/admin/categories?includeHidden=true');
+      if (res && res.success && Array.isArray(res.data)) return res;
+    } catch (e: any) {
+      console.warn('getAdminCategories API error:', e.message);
+    }
+    return { success: true, data: [] };
+  },
+  getCategoryById: (id: string) =>
+    request<{ success: boolean; data: any }>(`/admin/categories/${id}`),
+  createCategory: (data: any) =>
+    request<{ success: boolean; data: any }>('/admin/categories', {
+      method: 'POST',
+      body: JSON.stringify(data)
+    }),
+  updateCategory: (id: string, data: any) =>
+    request<{ success: boolean; data: any }>(`/admin/categories/${id}`, {
+      method: 'PUT',
+      body: JSON.stringify(data)
+    }),
+  deleteCategory: (id: string, reassignTo?: string) =>
+    request<{ success: boolean; message: string; remappedCount?: number }>(
+      `/admin/categories/${id}${reassignTo ? `?reassignTo=${encodeURIComponent(reassignTo)}` : ''}`,
+      { method: 'DELETE' }
+    ),
   getProducts: async (params: Record<string, string> = {}) => {
     try {
       const qs = new URLSearchParams(params).toString();
@@ -109,58 +128,28 @@ export const api = {
         hasMore?: boolean;
         meta?: { total: number; page: number; limit: number; totalPages: number };
       }>(`/products?${qs}`);
-      if (res && res.data && Array.isArray(res.data) && res.data.length > 0) {
+      if (res && Array.isArray(res.data)) {
         res.data = res.data.map(p => ({
           ...p,
-          primaryImage: '/dummy-product.jpg',
-          secondaryImage: '/dummy-product.jpg',
-          galleryImages: ['/dummy-product.jpg', '/dummy-product.jpg']
+          primaryImage: p.primaryImage || '/dummy-product.jpg',
+          secondaryImage: p.secondaryImage || p.primaryImage || '/dummy-product.jpg',
+          galleryImages: Array.isArray(p.galleryImages) && p.galleryImages.length > 0 ? p.galleryImages : [p.primaryImage || '/dummy-product.jpg']
         }));
         return res;
       }
-    } catch (e) {
-      // Backend unavailable; fall through to robust local fallback
+    } catch (e: any) {
+      console.warn('getProducts API note:', e.message);
     }
-
-    // Local fallback processing
-    let items = [...FALLBACK_PRODUCTS];
-    if (params.search) {
-      const q = params.search.toLowerCase();
-      items = items.filter(p => p.name.toLowerCase().includes(q) || p.brand.toLowerCase().includes(q) || p.category.toLowerCase().includes(q));
-    }
-    if (params.category) {
-      items = items.filter(p => p.category.toLowerCase() === params.category.toLowerCase());
-    }
-    if (params.dosageForm) {
-      const forms = params.dosageForm.split(',').map(f => f.trim().toLowerCase());
-      items = items.filter(p => forms.includes(p.dosageForm.toLowerCase()));
-    }
-    if (params.availability === 'in_stock') {
-      items = items.filter(p => p.stock > 0);
-    }
-    if (params.maxPrice) {
-      const max = parseFloat(params.maxPrice);
-      items = items.filter(p => p.price <= max);
-    }
-    if (params.sort === 'price_asc') items.sort((a, b) => a.price - b.price);
-    else if (params.sort === 'price_desc') items.sort((a, b) => b.price - a.price);
-    else if (params.sort === 'rating_desc') items.sort((a, b) => b.rating - a.rating);
-
-    const page = Math.max(1, parseInt(params.page || '1'));
-    const limit = Math.max(1, parseInt(params.limit || '20'));
-    const total = items.length;
-    const totalPages = Math.ceil(total / limit) || 1;
-    const paged = items.slice((page - 1) * limit, page * limit);
 
     return {
       success: true,
-      data: paged,
-      totalCount: total,
+      data: [],
+      totalCount: 0,
       meta: {
-        total,
-        page,
-        limit,
-        totalPages
+        total: 0,
+        page: 1,
+        limit: 20,
+        totalPages: 0
       }
     };
   },
@@ -170,61 +159,57 @@ export const api = {
       if (res && res.data) {
         res.data = {
           ...res.data,
-          primaryImage: '/dummy-product.jpg',
-          secondaryImage: '/dummy-product.jpg',
-          galleryImages: ['/dummy-product.jpg', '/dummy-product.jpg']
+          primaryImage: res.data.primaryImage || '/dummy-product.jpg',
+          secondaryImage: res.data.secondaryImage || res.data.primaryImage || '/dummy-product.jpg',
+          galleryImages: Array.isArray(res.data.galleryImages) && res.data.galleryImages.length > 0
+            ? res.data.galleryImages
+            : [res.data.primaryImage || '/dummy-product.jpg']
         };
         return res;
       }
-    } catch {
-      // Fallback
+    } catch (e: any) {
+      console.warn('getProduct API note:', e.message);
     }
 
-    const found = FALLBACK_PRODUCTS.find(p => p.slug === idOrSlug || p.id === idOrSlug) || FALLBACK_PRODUCTS[0];
     return {
-      success: true,
-      data: found
+      success: false,
+      data: null
     };
   },
   checkDelivery: (id: string, pincode: string) => request<{ success: boolean; data: any }>(`/products/${id}/delivery?pincode=${pincode}`),
+  getProductReviews: (productId: string) => request<{ success: boolean; data: any[] }>(`/reviews/product/${productId}`),
+  submitReview: (data: { productId: string; userName: string; rating: number; text: string; title?: string }) =>
+    request<{ success: boolean; data: any }>('/reviews', {
+      method: 'POST',
+      body: JSON.stringify(data)
+    }),
+  markReviewHelpful: (reviewId: string) =>
+    request<{ success: boolean; data: any }>(`/reviews/${reviewId}/helpful`, {
+      method: 'POST'
+    }),
   searchSuggest: async (q: string) => {
     try {
       const res = await request<{ success: boolean; data: any[] }>(`/search/suggest?q=${encodeURIComponent(q)}`);
       if (res && res.data && Array.isArray(res.data)) {
-        res.data = res.data.map(p => ({
-          ...p,
-          image: '/dummy-product.jpg'
-        }));
         return res;
       }
-    } catch {
-      // Fallback
-    }
-
-    const matches = FALLBACK_PRODUCTS.filter(p => p.name.toLowerCase().includes(q.toLowerCase())).slice(0, 5).map(p => ({
-      id: p.id,
-      name: p.name,
-      slug: p.slug,
-      category: p.category,
-      price: p.price,
-      image: '/dummy-product.jpg'
-    }));
+    } catch {}
 
     return {
       success: true,
-      data: matches
+      data: []
     };
   },
 
   // Cart
   getCart: () => request<{ success: boolean; data: any }>('/cart'),
-  addToCart: (productId: string, quantity: number = 1) =>
+  addToCart: (productId: string, quantity: number = 1, comboId?: string) =>
     request<{ success: boolean; data: any }>('/cart/items', {
       method: 'POST',
-      body: JSON.stringify({ productId, quantity })
+      body: JSON.stringify({ productId, quantity, comboId })
     }),
-  removeFromCart: (productId: string) =>
-    request<{ success: boolean; data: any }>(`/cart/items/${productId}`, {
+  removeFromCart: (productId: string, comboId?: string) =>
+    request<{ success: boolean; data: any }>(`/cart/items/${productId}${comboId ? `?comboId=${comboId}` : ''}`, {
       method: 'DELETE'
     }),
   clearCart: () => request<{ success: boolean; data: any }>('/cart', { method: 'DELETE' }),
@@ -283,6 +268,27 @@ export const api = {
       method: 'POST'
     }),
 
+  // Combos
+  getCombos: (params: { productId?: string; isActive?: boolean; search?: string } = {}) => {
+    const qs = new URLSearchParams(params as any).toString();
+    return request<{ success: boolean; data: any[] }>(`/combos${qs ? `?${qs}` : ''}`);
+  },
+  getComboById: (id: string) => request<{ success: boolean; data: any }>(`/combos/${id}`),
+  createCombo: (data: any) =>
+    request<{ success: boolean; message: string; data: any }>('/admin/combos', {
+      method: 'POST',
+      body: JSON.stringify(data)
+    }),
+  updateCombo: (id: string, data: any) =>
+    request<{ success: boolean; message: string; data: any }>(`/admin/combos/${id}`, {
+      method: 'PUT',
+      body: JSON.stringify(data)
+    }),
+  deleteCombo: (id: string) =>
+    request<{ success: boolean; message: string }>(`/admin/combos/${id}`, {
+      method: 'DELETE'
+    }),
+
   // Returns
   getReturns: () => request<{ success: boolean; data: any[] }>('/returns'),
   createReturn: (returnData: any) =>
@@ -299,24 +305,66 @@ export const api = {
     }),
   getAdminAnalytics: (range: string = '30d') =>
     request<{ success: boolean; data: any }>(`/admin/analytics?range=${range}`),
-  getAdminProducts: (params: Record<string, string> = {}) => {
+  getAdminProducts: async (params: Record<string, string> = {}) => {
     const qs = new URLSearchParams(params).toString();
-    return request<{ success: boolean; data: any[]; total: number; page: number }>(`/admin/products?${qs}`);
+    try {
+      const res = await request<{ success: boolean; data: any[]; total: number; page: number }>(`/admin/products?${qs}`);
+      if (res && res.success && Array.isArray(res.data)) return res;
+    } catch (e: any) {
+      console.warn('getAdminProducts API error:', e.message);
+    }
+    return {
+      success: true,
+      data: [],
+      total: 0,
+      page: 1
+    };
   },
-  createProduct: (data: any) =>
-    request<{ success: boolean; data: any }>('/admin/products', {
+  createProduct: async (data: any) => {
+    return await request<{ success: boolean; data: any }>('/admin/products', {
       method: 'POST',
       body: JSON.stringify(data)
-    }),
-  updateProduct: (id: string, data: any) =>
-    request<{ success: boolean; data: any }>(`/admin/products/${id}`, {
+    });
+  },
+  updateProduct: async (id: string, data: any) => {
+    return await request<{ success: boolean; data: any }>(`/admin/products/${id}`, {
       method: 'PUT',
       body: JSON.stringify(data)
-    }),
+    });
+  },
   deleteProduct: (id: string) =>
     request<{ success: boolean; message: string }>(`/admin/products/${id}`, {
       method: 'DELETE'
     }),
+  uploadImage: async (file: File, prefix?: string, folder: string = 'products'): Promise<{ success: boolean; url: string }> => {
+    return new Promise((resolve) => {
+      const reader = new FileReader();
+      reader.onload = async () => {
+        try {
+          const res = await request<{ success: boolean; url: string }>('/admin/upload', {
+            method: 'POST',
+            body: JSON.stringify({
+              data: reader.result,
+              fileName: file.name,
+              mimeType: file.type || 'image/jpeg',
+              prefix,
+              folder
+            })
+          });
+          if (res && res.url) {
+            resolve({ success: true, url: res.url });
+            return;
+          }
+        } catch {}
+        // Fallback to data URL or dummy if offline
+        resolve({ success: true, url: typeof reader.result === 'string' ? reader.result : '/dummy-product.jpg' });
+      };
+      reader.onerror = () => {
+        resolve({ success: true, url: '/dummy-product.jpg' });
+      };
+      reader.readAsDataURL(file);
+    });
+  },
   exportProductsCSV: async () => {
     const res = await fetch(`${API_BASE}/admin/products/export`, {
       headers: {
@@ -369,6 +417,67 @@ export const api = {
   updateSettings: (data: any) =>
     request<{ success: boolean; data: any }>('/admin/settings', {
       method: 'PUT',
+      body: JSON.stringify(data)
+    }),
+  // Banners & Notices (Public)
+  getBanners: () => request<{ success: boolean; data: any[] }>('/banners'),
+  getNotices: () => request<{ success: boolean; data: any[] }>('/notices'),
+  // Banners (Admin)
+  getAdminBanners: () => request<{ success: boolean; data: any[] }>('/admin/banners'),
+  createBanner: (data: any) =>
+    request<{ success: boolean; data: any }>('/admin/banners', {
+      method: 'POST',
+      body: JSON.stringify(data)
+    }),
+  updateBanner: (id: string, data: any) =>
+    request<{ success: boolean; data: any }>(`/admin/banners/${id}`, {
+      method: 'PUT',
+      body: JSON.stringify(data)
+    }),
+  deleteBanner: (id: string) =>
+    request<{ success: boolean; message: string }>(`/admin/banners/${id}`, {
+      method: 'DELETE'
+    }),
+  // Notices (Admin)
+  getAdminNotices: () => request<{ success: boolean; data: any[] }>('/admin/notices'),
+  createNotice: (data: any) =>
+    request<{ success: boolean; data: any }>('/admin/notices', {
+      method: 'POST',
+      body: JSON.stringify(data)
+    }),
+  updateNotice: (id: string, data: any) =>
+    request<{ success: boolean; data: any }>(`/admin/notices/${id}`, {
+      method: 'PUT',
+      body: JSON.stringify(data)
+    }),
+  deleteNotice: (id: string) =>
+    request<{ success: boolean; message: string }>(`/admin/notices/${id}`, {
+      method: 'DELETE'
+    }),
+
+  // Shiprocket Checkout (Fastrr)
+  getShiprocketConfig: () =>
+    request<{ success: boolean; data: { enabled: boolean; env: string; scriptUrl: string; cssUrl: string } }>('/shiprocket/config'),
+  createShiprocketCheckoutToken: (payload: { productId?: string; comboId?: string; quantity?: number; redirectUrl?: string } = {}) =>
+    request<{ success: boolean; data: { token: string; expiresAt: string; shiprocketOrderId: string; fallbackUrl: string; redirectUrl: string } }>(
+      '/shiprocket/checkout-token',
+      {
+        method: 'POST',
+        body: JSON.stringify(payload)
+      }
+    ),
+  verifyShiprocketOrder: (oid: string) =>
+    request<{ success: boolean; data: { verifiedStatus: string; order: any; message: string } }>(
+      `/shiprocket/orders/verify?oid=${encodeURIComponent(oid)}`
+    ),
+  adminInitiateShiprocketRefund: (data: { orderId: string; amount: number; reason?: string; idempotencyKey?: string }) =>
+    request<{ success: boolean; message: string; data: any }>('/admin/shiprocket/refunds/initiate', {
+      method: 'POST',
+      body: JSON.stringify(data)
+    }),
+  adminReconcileShiprocketOrders: (data: { startDate?: string; endDate?: string; status?: 'SUCCESS' | 'INITIATED' } = {}) =>
+    request<{ success: boolean; message: string; data: { checked: number; synced: number } }>('/admin/shiprocket/orders/reconcile', {
+      method: 'POST',
       body: JSON.stringify(data)
     })
 };

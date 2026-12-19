@@ -3,7 +3,6 @@ import { useSearchParams, useNavigate, Link } from 'react-router-dom';
 import { Star, SlidersHorizontal, ChevronDown, Search, X, ArrowUpDown } from 'lucide-react';
 import { api } from '../lib/api';
 import { FilterBottomSheet } from '../components/FilterBottomSheet';
-import { FALLBACK_PRODUCTS } from '../lib/fallbackProducts';
 
 interface ProductListingPageProps {
   onAddToCart: (product: any) => void;
@@ -13,26 +12,23 @@ export const ProductListingPage: React.FC<ProductListingPageProps> = ({ onAddToC
   const [searchParams, setSearchParams] = useSearchParams();
   const navigate = useNavigate();
 
-  const [products, setProducts] = useState<any[]>(FALLBACK_PRODUCTS);
-  const [totalCount, setTotalCount] = useState(FALLBACK_PRODUCTS.length);
-  const [loading, setLoading] = useState(false);
+  const [products, setProducts] = useState<any[]>([]);
+  const [totalCount, setTotalCount] = useState<number>(0);
+  const [loading, setLoading] = useState(true);
   const [hoveredCard, setHoveredCard] = useState<string | null>(null);
   const [isFilterSheetOpen, setIsFilterSheetOpen] = useState(false);
   const [currentPage, setCurrentPage] = useState<number>(() => {
     return parseInt(searchParams.get('page') || '1', 10);
   });
   const [totalPages, setTotalPages] = useState<number>(1);
+  const [banners, setBanners] = useState<any[]>([]);
+  const [activeBannerIdx, setActiveBannerIdx] = useState<number>(0);
 
-  // Categories list matching M7 wireframe
-  const categoriesList = [
-    { name: 'Tablets', count: 28 },
-    { name: 'Syrups and juices', count: 76 },
-    { name: 'Powders', count: 57 },
-    { name: 'Combos', count: 102 }
-  ];
+  // Categories list dynamically loaded from database
+  const [categoriesList, setCategoriesList] = useState<{ name: string; count: number }[]>([]);
 
   // Filter states
-  const selectedCategory = searchParams.get('category') || '';
+  const selectedCategories = searchParams.get('category')?.split(',').filter(Boolean) || [];
   const selectedForms = searchParams.get('dosageForm')?.split(',').filter(Boolean) || [];
   const selectedAvailability = searchParams.get('availability') || '';
   const maxPriceParam = searchParams.get('maxPrice') || '6000';
@@ -59,7 +55,7 @@ export const ProductListingPage: React.FC<ProductListingPageProps> = ({ onAddToC
     setSearchParams(newParams);
   };
 
-  const hasActiveFilters = selectedForms.length > 0 || !!selectedAvailability || maxPrice < 6000;
+  const hasActiveFilters = selectedCategories.length > 0 || selectedForms.length > 0 || !!selectedAvailability || maxPrice < 6000;
 
   useEffect(() => {
     const pageFromUrl = parseInt(searchParams.get('page') || '1', 10);
@@ -72,6 +68,46 @@ export const ProductListingPage: React.FC<ProductListingPageProps> = ({ onAddToC
     fetchProducts();
   }, [searchParams, currentPage]);
 
+  useEffect(() => {
+    loadBanners();
+    loadCategories();
+  }, []);
+
+  const loadCategories = async () => {
+    try {
+      const res = await api.getCategories();
+      if (res && res.success && Array.isArray(res.data)) {
+        setCategoriesList(
+          res.data.map((cat: any) => ({
+            name: cat.name,
+            count: cat._count?.products ?? cat.productsCount ?? 0
+          }))
+        );
+      }
+    } catch {
+      setCategoriesList([]);
+    }
+  };
+
+  const loadBanners = async () => {
+    try {
+      const res = await api.getBanners();
+      if (res && res.success && Array.isArray(res.data)) {
+        setBanners(res.data);
+      }
+    } catch {
+      setBanners([]);
+    }
+  };
+
+  useEffect(() => {
+    if (banners.length <= 1) return;
+    const interval = setInterval(() => {
+      setActiveBannerIdx(prev => (prev + 1) % banners.length);
+    }, 5000);
+    return () => clearInterval(interval);
+  }, [banners.length]);
+
   const fetchProducts = async () => {
     setLoading(true);
     try {
@@ -82,30 +118,33 @@ export const ProductListingPage: React.FC<ProductListingPageProps> = ({ onAddToC
       };
 
       if (searchQuery) params.search = searchQuery;
-      if (selectedCategory) params.category = selectedCategory;
+      if (selectedCategories.length) params.category = selectedCategories.join(',');
       if (selectedForms.length) params.dosageForm = selectedForms.join(',');
       if (selectedAvailability) params.availability = selectedAvailability;
       if (maxPrice < 6000) params.maxPrice = maxPrice.toString();
 
       const res = await api.getProducts(params);
-      if (res && res.success && res.data && res.data.length > 0) {
+      if (res && res.success && Array.isArray(res.data)) {
         setProducts(res.data);
         if (res.meta) {
           setTotalCount(res.meta.total);
-          setTotalPages(res.meta.totalPages || Math.ceil(res.meta.total / 20) || 1);
-        } else if (res.totalCount) {
+          setTotalPages(res.meta.totalPages || (res.meta.total > 0 ? Math.ceil(res.meta.total / 20) : 1));
+        } else if (res.totalCount !== undefined) {
           setTotalCount(res.totalCount);
-          setTotalPages(Math.ceil(res.totalCount / 20) || 1);
+          setTotalPages(res.totalCount > 0 ? Math.ceil(res.totalCount / 20) : 1);
+        } else {
+          setTotalCount(res.data.length);
+          setTotalPages(1);
         }
       } else {
-        setProducts(FALLBACK_PRODUCTS);
-        setTotalCount(FALLBACK_PRODUCTS.length);
+        setProducts([]);
+        setTotalCount(0);
         setTotalPages(1);
       }
     } catch (e) {
-      console.error(e);
-      setProducts(FALLBACK_PRODUCTS);
-      setTotalCount(FALLBACK_PRODUCTS.length);
+      console.error('Error fetching products:', e);
+      setProducts([]);
+      setTotalCount(0);
       setTotalPages(1);
     } finally {
       setLoading(false);
@@ -119,6 +158,22 @@ export const ProductListingPage: React.FC<ProductListingPageProps> = ({ onAddToC
     newParams.set('page', newPage.toString());
     setSearchParams(newParams);
     window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const handleCategoryToggle = (catName: string) => {
+    const next = selectedCategories.includes(catName)
+      ? selectedCategories.filter(c => c !== catName)
+      : [...selectedCategories, catName];
+
+    const newParams = new URLSearchParams(searchParams);
+    newParams.set('page', '1');
+    setCurrentPage(1);
+    if (next.length) {
+      newParams.set('category', next.join(','));
+    } else {
+      newParams.delete('category');
+    }
+    setSearchParams(newParams);
   };
 
   const handleFormToggle = (formName: string) => {
@@ -173,7 +228,7 @@ export const ProductListingPage: React.FC<ProductListingPageProps> = ({ onAddToC
   };
 
   return (
-    <div className="max-w-7xl mx-auto px-4 md:px-8 py-5 pb-24 md:pb-12">
+    <div className="max-w-7xl mx-auto px-2 md:px-8 py-4 pb-10 md:pb-12">
       {/* Search Header Banner if filtering */}
       {searchQuery && (
         <div className="mb-4 p-3 bg-white rounded-lg border border-gray-200 flex items-center justify-between text-sm">
@@ -221,8 +276,8 @@ export const ProductListingPage: React.FC<ProductListingPageProps> = ({ onAddToC
             type="text"
             placeholder="Search medicines, brands..."
             value={mobileSearch}
-            onChange={(e) => setMobileSearch(e.target.value)}
-            className="w-full h-11 bg-white text-gray-900 placeholder-gray-400 rounded-lg pl-9 pr-8 text-xs sm:text-sm border border-gray-300 focus:outline-none focus:ring-1 focus:ring-[#174E37] focus:border-[#174E37] shadow-xs box-border"
+            onChange={(e: React.ChangeEvent<HTMLInputElement>) => setMobileSearch(e.target.value)}
+            className="w-full h-11 bg-white text-gray-900 placeholder-gray-400 rounded-lg pl-9 pr-8 text-sm sm:text-sm border border-gray-300 focus:outline-none focus:ring-1 focus:ring-[#174E37] focus:border-[#174E37] shadow-xs box-border"
           />
           <Search className="w-4 h-4 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
           {mobileSearch && (
@@ -273,6 +328,87 @@ export const ProductListingPage: React.FC<ProductListingPageProps> = ({ onAddToC
         </div>
       </div>
 
+      {/* Promotional Hero Banners for Product Listing */}
+      {banners.length > 0 && !searchQuery && (
+        <div className="mb-6">
+          <div className="relative rounded-lg md:rounded-xl overflow-hidden shadow-2xs border border-gray-200/80 bg-white group">
+            <div className="relative aspect-[7/2] w-full overflow-hidden bg-white">
+              {banners.map((b, idx) => {
+                const content = (
+                  <img
+                    src={b.imageUrl}
+                    alt={b.title}
+                    className={`w-full h-full object-contain transition-opacity duration-700 absolute inset-0 ${
+                      idx === activeBannerIdx ? 'opacity-100 z-10' : 'opacity-0 z-0 pointer-events-none'
+                    }`}
+                    onError={(e) => { (e.target as HTMLImageElement).src = '/dummy-product.jpg'; }}
+                  />
+                );
+
+                if (b.linkUrl) {
+                  const isExternal = b.linkUrl.startsWith('http://') || b.linkUrl.startsWith('https://');
+                  return isExternal ? (
+                    <a
+                      key={b.id}
+                      href={b.linkUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="block w-full h-full"
+                    >
+                      {content}
+                    </a>
+                  ) : (
+                    <Link key={b.id} to={b.linkUrl} className="block w-full h-full">
+                      {content}
+                    </Link>
+                  );
+                }
+                return <div key={b.id} className="w-full h-full">{content}</div>;
+              })}
+            </div>
+
+            {/* Slider controls if multiple banners */}
+            {banners.length > 1 && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => setActiveBannerIdx(prev => (prev === 0 ? banners.length - 1 : prev - 1))}
+                  className="absolute left-2.5 top-1/2 -translate-y-1/2 z-20 w-8 h-8 rounded-full bg-white/90 hover:bg-white text-gray-800 flex items-center justify-center shadow-md opacity-0 group-hover:opacity-100 transition-opacity font-bold"
+                  aria-label="Previous banner"
+                >
+                  ‹
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setActiveBannerIdx(prev => (prev === banners.length - 1 ? 0 : prev + 1))}
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 z-20 w-8 h-8 rounded-full bg-white/90 hover:bg-white text-gray-800 flex items-center justify-center shadow-md opacity-0 group-hover:opacity-100 transition-opacity font-bold"
+                  aria-label="Next banner"
+                >
+                  ›
+                </button>
+              </>
+            )}
+          </div>
+
+          {/* Slider Pagination Dots below the banner so no banner edges or content are obscured */}
+          {banners.length > 1 && (
+            <div className="flex justify-center items-center gap-1.5 mt-2.5">
+              {banners.map((_, i) => (
+                <button
+                  key={i}
+                  type="button"
+                  onClick={() => setActiveBannerIdx(i)}
+                  className={`h-1.5 rounded-full transition-all ${
+                    i === activeBannerIdx ? 'w-5 bg-[#174E37]' : 'w-1.5 bg-gray-300 hover:bg-gray-400'
+                  }`}
+                  aria-label={`Go to slide ${i + 1}`}
+                />
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
       <div className="grid grid-cols-1 md:grid-cols-4 gap-8 items-start">
         {/* Desktop Left Sidebar Filters (Hidden on Mobile) */}
         <aside className="hidden md:block bg-white p-5 rounded-lg border border-gray-200/90 shadow-xs space-y-6">
@@ -298,8 +434,8 @@ export const ProductListingPage: React.FC<ProductListingPageProps> = ({ onAddToC
                   <div className="flex items-center gap-2">
                     <input
                       type="checkbox"
-                      checked={selectedForms.includes(item.name)}
-                      onChange={() => handleFormToggle(item.name)}
+                      checked={selectedCategories.includes(item.name)}
+                      onChange={() => handleCategoryToggle(item.name)}
                       className="rounded border-gray-300 text-[#174E37] focus:ring-[#174E37] w-4 h-4"
                     />
                     <span>{item.name}</span>
@@ -349,7 +485,7 @@ export const ProductListingPage: React.FC<ProductListingPageProps> = ({ onAddToC
               max="6000"
               step="50"
               value={maxPrice}
-              onChange={(e) => handlePriceChange(Number(e.target.value))}
+              onChange={(e: React.ChangeEvent<HTMLInputElement>) => handlePriceChange(Number(e.target.value))}
               className="w-full accent-[#174E37] cursor-pointer"
             />
           </div>
@@ -402,24 +538,24 @@ export const ProductListingPage: React.FC<ProductListingPageProps> = ({ onAddToC
           ) : (
             <>
               {/* Product Grid: 2-column on mobile (M1. Listing.png), 3-col on tablet/desktop */}
-              <div className="grid grid-cols-2 md:grid-cols-3 gap-2 md:gap-5">
+              <div className="grid grid-cols-2 md:grid-cols-3 gap-1.5 md:gap-5">
                 {products.map(product => {
                   return (
                     <div
                       key={product.id}
                       onMouseEnter={() => setHoveredCard(product.id)}
                       onMouseLeave={() => setHoveredCard(null)}
-                      className="bg-white rounded-lg border border-gray-200/90 p-2.5 md:p-4 flex flex-col justify-between hover:shadow-md transition-shadow relative group"
+                      className="bg-white rounded-lg border border-none p-1 md:p-4 flex flex-col justify-between  shadow-xs hover:shadow-lg transition-shadow relative group"
                     >
                       {/* Product Image Link */}
                       <Link to={`/product/${product.slug}`} className="block relative">
                         <div className="w-full aspect-square bg-[#F7F9F6] rounded-md overflow-hidden mb-2 flex items-center justify-center p-2">
                           <img
-                            src="/dummy-product.jpg"
+                            src={product.primaryImage || '/dummy-product.jpg'}
                             alt={product.name}
                             className="w-full h-full object-contain mix-blend-multiply transition-transform duration-300 group-hover:scale-105"
                             loading="lazy"
-                            onError={(e) => { (e.target as HTMLImageElement).src = '/dummy-product.jpg'; }}
+                            onError={(e: React.SyntheticEvent<HTMLImageElement, Event>) => { (e.target as HTMLImageElement).src = '/dummy-product.jpg'; }}
                           />
                         </div>
 
@@ -435,14 +571,14 @@ export const ProductListingPage: React.FC<ProductListingPageProps> = ({ onAddToC
                               <Star
                                 key={starIdx}
                                 className={`w-3 md:w-3.5 h-3 md:h-3.5 flex-shrink-0 ${
-                                  starIdx <= Math.round(product.rating || 4.5)
+                                  starIdx <= Math.round(product.rating ?? 0)
                                     ? 'fill-amber-400 text-amber-400'
                                     : 'fill-gray-200 text-gray-300'
                                 }`}
                               />
                             ))}
                           </div>
-                          <span className="text-gray-400 text-[11px]">({product.reviewCount || 120})</span>
+                          <span className="text-gray-400 text-[11px]">({product.reviewCount ?? 0})</span>
                         </div>
 
                         {/* Pricing row */}
@@ -467,7 +603,7 @@ export const ProductListingPage: React.FC<ProductListingPageProps> = ({ onAddToC
                       <button
                         type="button"
                         onClick={() => onAddToCart(product)}
-                        className="w-full py-1.5 md:py-2 bg-[#174E37] hover:bg-[#123E2C] text-white rounded text-xs md:text-sm font-semibold transition-colors flex items-center justify-center shadow-xs"
+                        className="w-full py-2 md:py-2.5 bg-[#174E37] hover:bg-[#123E2C] text-white rounded text-sm md:text-sm font-bold transition-colors flex items-center justify-center shadow-xs"
                       >
                         Add to cart
                       </button>
@@ -535,8 +671,8 @@ export const ProductListingPage: React.FC<ProductListingPageProps> = ({ onAddToC
         isOpen={isFilterSheetOpen}
         onClose={() => setIsFilterSheetOpen(false)}
         categories={categoriesList}
-        selectedForms={selectedForms}
-        onToggleForm={handleFormToggle}
+        selectedForms={selectedCategories}
+        onToggleForm={handleCategoryToggle}
         selectedAvailability={selectedAvailability}
         onSelectAvailability={handleAvailabilityChange}
         maxPrice={maxPrice}

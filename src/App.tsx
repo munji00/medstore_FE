@@ -7,6 +7,7 @@ import { CartDrawer } from './components/CartDrawer';
 import { ProductListingPage } from './pages/ProductListingPage';
 import { ProductDetailPage } from './pages/ProductDetailPage';
 import { CheckoutPage } from './pages/CheckoutPage';
+import { ShiprocketReturnPage } from './pages/ShiprocketReturnPage';
 import { OrderTrackingPage } from './pages/OrderTrackingPage';
 import { OrdersListPage } from './pages/OrdersListPage';
 import { PaymentFailedPage } from './pages/PaymentFailedPage';
@@ -21,11 +22,15 @@ import { AdminProductsPage } from './admin/AdminProductsPage';
 import { AdminOrdersPage } from './admin/AdminOrdersPage';
 import { AdminRatingPage } from './admin/AdminRatingPage';
 import { AdminCouponsPage } from './admin/AdminCouponsPage';
+import { AdminBannersPage } from './admin/AdminBannersPage';
+import { AdminCategoriesPage } from './admin/AdminCategoriesPage';
+import { AdminCombosPage } from './admin/AdminCombosPage';
 import { AdminReturnsPage } from './admin/AdminReturnsPage';
 import { AdminMaintenancePage } from './admin/AdminMaintenancePage';
 import { AdminSettingsPage } from './admin/AdminSettingsPage';
 
 import { api } from './lib/api';
+import { loadShiprocketAssets } from './lib/shiprocket';
 
 const AppContent: React.FC = () => {
   const location = useLocation();
@@ -37,6 +42,9 @@ const AppContent: React.FC = () => {
 
   useEffect(() => {
     refreshCart();
+    if (!isAdminRoute) {
+      loadShiprocketAssets().catch(() => {});
+    }
   }, []);
 
   const refreshCart = async () => {
@@ -50,9 +58,9 @@ const AppContent: React.FC = () => {
     }
   };
 
-  const handleAddToCart = async (product: any, quantity: number = 1) => {
+  const handleAddToCart = async (product: any, quantity: number = 1, comboId?: string) => {
     try {
-      const res = await api.addToCart(product.id, quantity);
+      const res = await api.addToCart(product.id, quantity, comboId);
       if (res.success) {
         setCart(res.data);
         setIsCartOpen(true);
@@ -92,6 +100,10 @@ const AppContent: React.FC = () => {
           <Route
             path="/checkout"
             element={<CheckoutPage cart={cart} onRefreshCart={refreshCart} />}
+          />
+          <Route
+            path="/checkout/shiprocket-return"
+            element={<ShiprocketReturnPage onRefreshCart={refreshCart} />}
           />
           <Route path="/orders" element={<OrdersListPage />} />
           <Route path="/orders/:id" element={<OrderTrackingPage />} />
@@ -140,6 +152,30 @@ const AppContent: React.FC = () => {
             element={
               <AdminLayout>
                 <AdminCouponsPage />
+              </AdminLayout>
+            }
+          />
+          <Route
+            path="/admin/banners"
+            element={
+              <AdminLayout>
+                <AdminBannersPage />
+              </AdminLayout>
+            }
+          />
+          <Route
+            path="/admin/categories"
+            element={
+              <AdminLayout>
+                <AdminCategoriesPage />
+              </AdminLayout>
+            }
+          />
+          <Route
+            path="/admin/combos"
+            element={
+              <AdminLayout>
+                <AdminCombosPage />
               </AdminLayout>
             }
           />

@@ -61,8 +61,8 @@ export const AdminRatingPage: React.FC = () => {
   };
 
   // Preview calculation matching Wireframe A5 & MA5
-  const currentRating = product?.rating || 4.5;
-  const currentCount = product?.reviewCount || 120;
+  const currentRating = product?.rating ?? 0;
+  const currentCount = product?.reviewCount ?? 0;
   const newCount = currentCount + 1;
   const calculatedRating = Number(((currentRating * currentCount + newRating) / newCount).toFixed(1));
 
@@ -104,16 +104,29 @@ export const AdminRatingPage: React.FC = () => {
   return (
     <div className="space-y-5 pb-16 md:pb-6">
       {/* Mobile Top Navigation Row (matching Wireframe MA5: Menu | Edit rating | Back) */}
-      <div className="md:hidden flex items-center justify-between pb-2 border-b border-gray-200">
-        <h1 className="text-base font-bold text-gray-900">Edit rating</h1>
-        <button
-          type="button"
-          onClick={() => navigate('/admin/products')}
-          className="text-xs font-bold text-[#174E37] flex items-center gap-1 hover:underline"
+      <div className="md:hidden space-y-2.5 pb-2 border-b border-gray-200">
+        <div className="flex items-center justify-between">
+          <h1 className="text-base font-bold text-gray-900">Edit rating</h1>
+          <button
+            type="button"
+            onClick={() => navigate('/admin/products')}
+            className="text-xs font-bold text-[#174E37] flex items-center gap-1 hover:underline"
+          >
+            <ArrowLeft className="w-3.5 h-3.5" />
+            <span>Back</span>
+          </button>
+        </div>
+        <select
+          value={selectedProductId}
+          onChange={(e) => handleProductSelect(e.target.value)}
+          className="w-full border border-gray-300 rounded-lg px-3 py-2 text-xs bg-white font-semibold"
         >
-          <ArrowLeft className="w-3.5 h-3.5" />
-          <span>Back</span>
-        </button>
+          {products.map((p) => (
+            <option key={p.id} value={p.id}>
+              {p.name} ({p.sku})
+            </option>
+          ))}
+        </select>
       </div>
 
       {/* Desktop Header Row */}
@@ -300,7 +313,7 @@ export const AdminRatingPage: React.FC = () => {
           {/* Existing reviews card */}
           <div className="bg-white rounded-xl p-5 border border-gray-200/90 shadow-2xs space-y-3">
             <h2 className="text-sm font-bold text-gray-900">
-              Existing reviews ({product.reviews?.length || 120})
+              Existing reviews ({product.reviews?.length ?? (product.reviewCount ?? 0)})
             </h2>
 
             <div className="space-y-3 max-h-72 overflow-y-auto pr-1">
