@@ -24,7 +24,7 @@ export const AdminProductsPage: React.FC = () => {
   const navigate = useNavigate();
 
   const [products, setProducts] = useState<any[]>([]);
-  const [total, setTotal] = useState(305);
+  const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(true);
 
   // Filters matching MA2 and A2
@@ -41,6 +41,9 @@ export const AdminProductsPage: React.FC = () => {
   const [modalTab, setModalTab] = useState<'basic' | 'images' | 'details' | 'coupons' | 'combos'>('basic');
   const [availableCoupons, setAvailableCoupons] = useState<any[]>([]);
   const [availableCategories, setAvailableCategories] = useState<any[]>([]);
+  const [showQuickCategoryForm, setShowQuickCategoryForm] = useState(false);
+  const [quickCategoryName, setQuickCategoryName] = useState('');
+  const [isCreatingCategory, setIsCreatingCategory] = useState(false);
 
   // Combos state for currently selected product
   const [productCombos, setProductCombos] = useState<any[]>([]);
@@ -92,7 +95,7 @@ export const AdminProductsPage: React.FC = () => {
 
   const [formData, setFormData] = useState(defaultFormData);
 
-  const statusTabs = ['All (305)', 'Published', 'Draft', 'Hidden'];
+  const statusTabs = [`All (${total})`, 'Published', 'Draft', 'Hidden'];
 
   useEffect(() => {
     fetchProducts();
@@ -123,7 +126,7 @@ export const AdminProductsPage: React.FC = () => {
       const res = await api.getAdminProducts(params);
       if (res.success) {
         setProducts(res.data);
-        if (res.total) setTotal(res.total);
+        setTotal(res.total ?? res.data.length ?? 0);
       }
     } catch (e) {
       console.error(e);
@@ -179,13 +182,17 @@ export const AdminProductsPage: React.FC = () => {
     }
     if (usesArr.length === 0) usesArr = [''];
 
-    // Prepare secondary images (up to 4)
-    let secondary: string[] = [];
-    if (Array.isArray(prod.galleryImages) && prod.galleryImages.length > 0) {
-      secondary = prod.galleryImages.filter((img: string) => img !== prod.primaryImage).slice(0, 4);
-    } else if (prod.secondaryImage && prod.secondaryImage !== prod.primaryImage) {
-      secondary = [prod.secondaryImage];
+    // Prepare secondary images (up to 4, deduplicated and excluding primary/dummy)
+    const rawSecondary: string[] = [];
+    if (prod.secondaryImage && prod.secondaryImage !== prod.primaryImage) {
+      rawSecondary.push(prod.secondaryImage);
     }
+    if (Array.isArray(prod.galleryImages)) {
+      rawSecondary.push(...prod.galleryImages);
+    }
+    const secondary = Array.from(new Set(rawSecondary))
+      .filter((img: string) => img && img !== prod.primaryImage && !(prod.primaryImage && prod.primaryImage !== '/dummy-product.jpg' && img === '/dummy-product.jpg'))
+      .slice(0, 4);
 
     const catId = prod.categoryId || (typeof prod.category === 'object' ? prod.category?.id : '') || '';
     const catName = (typeof prod.category === 'object' ? prod.category?.name : prod.category) || '';
@@ -394,15 +401,48 @@ export const AdminProductsPage: React.FC = () => {
     }));
   };
 
+  const handleQuickCreateCategory = async () => {
+    const trimmed = quickCategoryName.trim();
+    if (!trimmed) {
+      alert('Please enter a category name.');
+      return;
+    }
+    setIsCreatingCategory(true);
+    try {
+      const res = await api.createCategory({ name: trimmed, isActive: true });
+      if (res?.success && res.data) {
+        const createdCat = res.data;
+        setAvailableCategories(prev => [...prev, createdCat]);
+        setFormData(prev => ({
+          ...prev,
+          categoryId: createdCat.id,
+          category: createdCat.name
+        }));
+        setQuickCategoryName('');
+        setShowQuickCategoryForm(false);
+      }
+    } catch (err: any) {
+      alert(err.message || 'Failed to create category');
+    } finally {
+      setIsCreatingCategory(false);
+    }
+  };
+
   const handleSaveProduct = async (e: React.FormEvent) => {
     e.preventDefault();
+    const resolvedCategoryId = formData.categoryId || availableCategories.find(c => c.name === formData.category)?.id || '';
+    if (!resolvedCategoryId && !formData.category) {
+      alert('Please select or create a category first.');
+      return;
+    }
     try {
       const cleanUses = formData.uses.filter(u => u.trim().length > 0);
       const payload = {
         ...formData,
+        categoryId: resolvedCategoryId,
         uses: cleanUses.length > 0 ? cleanUses : [formData.shortBenefit || 'Supports general health and wellness'],
-        secondaryImage: formData.secondaryImages[0] || formData.primaryImage,
-        galleryImages: formData.secondaryImages.length > 0 ? formData.secondaryImages : [formData.primaryImage]
+        secondaryImage: formData.secondaryImages[0] || '',
+        galleryImages: formData.secondaryImages
       };
 
       if (editingProduct) {
@@ -419,8 +459,25 @@ export const AdminProductsPage: React.FC = () => {
 
   const handleToggleHide = async (prod: any) => {
     const newStatus = prod.status === 'Hidden' ? 'Published' : 'Hidden';
-    await api.updateProduct(prod.id, { status: newStatus });
-    fetchProducts();
+    try {
+      await api.updateProduct(prod.id, { status: newStatus });
+      fetchProducts();
+    } catch (err: any) {
+      alert(err.message || 'Failed to update product visibility');
+    }
+  };
+
+  const handleDeleteProduct = async (prod: any) => {
+    if (!window.confirm(`Permanently delete "${prod.name}"? This will remove the product and its combos/reviews from the database.`)) {
+      return;
+    }
+    try {
+      await api.deleteProduct(prod.id);
+      setSelectedIds(prev => prev.filter(id => id !== prod.id));
+      fetchProducts();
+    } catch (err: any) {
+      alert(err.message || 'Failed to delete product');
+    }
   };
 
   const handleSelectAll = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -465,6 +522,13 @@ export const AdminProductsPage: React.FC = () => {
             onChange={(e: React.ChangeEvent<HTMLInputElement>) => setSearch(e.target.value)}
             className="flex-1 px-3.5 py-2.5 bg-gray-50 border border-gray-300 rounded-lg text-sm focus:ring-1 focus:ring-[#174E37] outline-none"
           />
+          <button
+            type="button"
+            onClick={() => navigate('/admin/categories')}
+            className="hidden sm:flex items-center gap-1.5 px-3 py-2.5 border border-gray-300 bg-white hover:bg-gray-50 text-gray-700 rounded-lg font-bold text-xs shadow-xs transition-colors flex-shrink-0"
+          >
+            <span>Categories</span>
+          </button>
           <button
             type="button"
             onClick={handleOpenAddModal}
@@ -605,8 +669,8 @@ export const AdminProductsPage: React.FC = () => {
                   </span>
                 </div>
 
-                {/* 3 Action Buttons matching MA2 */}
-                <div className="grid grid-cols-3 gap-2 pt-2 border-t border-gray-100">
+                {/* 4 Action Buttons (Edit, Rating, Hide/Show, Delete) */}
+                <div className="grid grid-cols-4 gap-1.5 pt-2 border-t border-gray-100">
                   <button
                     type="button"
                     onClick={() => handleOpenEditModal(prod)}
@@ -627,6 +691,13 @@ export const AdminProductsPage: React.FC = () => {
                     className="py-1.5 border border-gray-300 rounded-lg text-xs font-bold text-gray-700 hover:bg-gray-50 text-center"
                   >
                     {prod.status === 'Hidden' ? 'Show' : 'Hide'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleDeleteProduct(prod)}
+                    className="py-1.5 border border-red-200 bg-red-50/70 rounded-lg text-xs font-bold text-red-700 hover:bg-red-100 text-center"
+                  >
+                    Delete
                   </button>
                 </div>
               </div>
@@ -706,7 +777,7 @@ export const AdminProductsPage: React.FC = () => {
                     {prod.status}
                   </span>
                 </td>
-                <td className="p-3 text-right space-x-2">
+                <td className="p-3 text-right space-x-2 whitespace-nowrap">
                   <button
                     onClick={() => handleOpenEditModal(prod)}
                     className="text-xs text-[#174E37] hover:underline font-bold"
@@ -721,9 +792,15 @@ export const AdminProductsPage: React.FC = () => {
                   </button>
                   <button
                     onClick={() => handleToggleHide(prod)}
-                    className="text-xs text-gray-500 hover:underline"
+                    className="text-xs text-gray-500 hover:underline font-semibold"
                   >
                     {prod.status === 'Hidden' ? 'Show' : 'Hide'}
+                  </button>
+                  <button
+                    onClick={() => handleDeleteProduct(prod)}
+                    className="text-xs text-red-600 hover:underline font-bold"
+                  >
+                    Delete
                   </button>
                 </td>
               </tr>
@@ -877,7 +954,36 @@ export const AdminProductsPage: React.FC = () => {
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div>
-                      <label className="block font-bold text-gray-700 mb-1">Category *</label>
+                      <div className="flex items-center justify-between mb-1">
+                        <label className="block font-bold text-gray-700">Category *</label>
+                        <button
+                          type="button"
+                          onClick={() => setShowQuickCategoryForm(prev => !prev)}
+                          className="text-[11px] font-bold text-[#174E37] hover:underline flex items-center gap-0.5"
+                        >
+                          <Plus className="w-3 h-3" />
+                          <span>{showQuickCategoryForm ? 'Cancel' : 'Create Category'}</span>
+                        </button>
+                      </div>
+                      {showQuickCategoryForm && (
+                        <div className="mb-2 flex items-center gap-1.5 p-2 bg-emerald-50/70 border border-emerald-200 rounded-lg">
+                          <input
+                            type="text"
+                            value={quickCategoryName}
+                            onChange={(e) => setQuickCategoryName(e.target.value)}
+                            placeholder="New category name"
+                            className="flex-1 min-w-0 px-2.5 py-1.5 text-xs bg-white border border-gray-300 rounded-md focus:ring-1 focus:ring-[#174E37] outline-none"
+                          />
+                          <button
+                            type="button"
+                            disabled={isCreatingCategory}
+                            onClick={handleQuickCreateCategory}
+                            className="px-2.5 py-1.5 bg-[#174E37] hover:bg-[#123E2C] text-white text-xs font-bold rounded-md disabled:opacity-60 whitespace-nowrap"
+                          >
+                            {isCreatingCategory ? 'Saving...' : 'Create'}
+                          </button>
+                        </div>
+                      )}
                       <select
                         value={formData.categoryId || availableCategories.find(c => c.name === formData.category)?.id || ''}
                         onChange={(e) => {
@@ -891,7 +997,7 @@ export const AdminProductsPage: React.FC = () => {
                         className="w-full p-2.5 border border-gray-300 rounded-lg bg-white focus:ring-1 focus:ring-[#174E37] outline-none"
                       >
                         {availableCategories.length === 0 ? (
-                          <option value="">No categories available</option>
+                          <option value="">No categories yet — click "+ Create Category" above</option>
                         ) : (
                           availableCategories.map(cat => (
                             <option key={cat.id} value={cat.id}>

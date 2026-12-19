@@ -251,15 +251,18 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({ onAddToCar
   const hasCombos = activeCombos.length > 0;
   const selectedCombo = activeCombos.find((c: any) => c.id === selectedComboId) || null;
 
-  // Construct complete list of gallery images (primary, combo image if any, secondary, extra gallery)
-  const allImages = [
+  // Construct complete, deduplicated list of gallery images (combo if any, primary, secondary, extra gallery)
+  const rawImages = [
     ...(selectedCombo?.image ? [selectedCombo.image] : []),
     product.primaryImage,
     ...(product.secondaryImage && product.secondaryImage !== product.primaryImage ? [product.secondaryImage] : []),
-    ...(Array.isArray(product.galleryImages)
-      ? product.galleryImages.filter((img: string) => img && img !== product.primaryImage && img !== product.secondaryImage && img !== selectedCombo?.image)
-      : [])
+    ...(Array.isArray(product.galleryImages) ? product.galleryImages : [])
   ].filter(Boolean);
+
+  const hasRealImage = rawImages.some((img: string) => img !== '/dummy-product.jpg');
+  const allImages = Array.from(new Set(rawImages)).filter(
+    (img: string) => !(hasRealImage && img === '/dummy-product.jpg')
+  );
 
   if (allImages.length === 0) {
     allImages.push('/dummy-product.jpg');
@@ -457,32 +460,34 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({ onAddToCar
             )}
           </div>
 
-          {/* Rating Summary Bar */}
-          <div className="flex items-center gap-3 text-xs md:text-sm text-gray-600 pb-3 border-b border-gray-100">
-            <div className="flex items-center text-amber-500 bg-amber-50 px-2 py-0.5 rounded border border-amber-200/80">
-              <span className="font-extrabold text-gray-900 mr-1">{averageRating}</span>
-              <div className="flex items-center">
-                {[...Array(5)].map((_, i) => (
-                  <Star
-                    key={i}
-                    className={`w-3.5 h-3.5 ${
-                      i < Math.floor(averageRating) ? 'fill-amber-400 text-amber-400' : 'text-gray-300'
-                    }`}
-                  />
-                ))}
+          {/* Rating Summary Bar: show only when reviews are available */}
+          {totalReviewsCount > 0 && (
+            <div className="flex items-center gap-3 text-xs md:text-sm text-gray-600 pb-3 border-b border-gray-100">
+              <div className="flex items-center text-amber-500 bg-amber-50 px-2 py-0.5 rounded border border-amber-200/80">
+                <span className="font-extrabold text-gray-900 mr-1">{averageRating}</span>
+                <div className="flex items-center">
+                  {[...Array(5)].map((_, i) => (
+                    <Star
+                      key={i}
+                      className={`w-3.5 h-3.5 ${
+                        i < Math.floor(averageRating) ? 'fill-amber-400 text-amber-400' : 'text-gray-300'
+                      }`}
+                    />
+                  ))}
+                </div>
               </div>
+              <a
+                href="#reviews-section"
+                className="text-[#174E37] font-semibold hover:underline"
+                onClick={(e) => {
+                  e.preventDefault();
+                  document.getElementById('reviews-section')?.scrollIntoView({ behavior: 'smooth' });
+                }}
+              >
+                {totalReviewsCount} Verified Reviews
+              </a>
             </div>
-            <a
-              href="#reviews-section"
-              className="text-[#174E37] font-semibold hover:underline"
-              onClick={(e) => {
-                e.preventDefault();
-                document.getElementById('reviews-section')?.scrollIntoView({ behavior: 'smooth' });
-              }}
-            >
-              {totalReviewsCount} Verified Reviews
-            </a>
-          </div>
+          )}
 
           {/* Price, Savings & Taxes */}
           <div className="space-y-1">
@@ -1052,108 +1057,111 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({ onAddToCar
             </button>
           </div>
 
-          {/* Rating Breakdown & Score Card */}
-          <div className="grid grid-cols-1 md:grid-cols-12 gap-8 items-center bg-[#FAF9F6] p-6 rounded-2xl border border-gray-200/80">
-            {/* Big Rating Number */}
-            <div className="md:col-span-4 text-center md:border-r md:border-gray-200/80 md:pr-6">
-              <div className="text-5xl font-black text-gray-900 tracking-tight">{averageRating}</div>
-              <div className="flex items-center justify-center text-amber-400 my-2">
-                {[...Array(5)].map((_, i) => (
-                  <Star
-                    key={i}
-                    className={`w-5 h-5 ${
-                      i < Math.floor(averageRating) ? 'fill-amber-400 text-amber-400' : 'text-gray-300'
-                    }`}
-                  />
-                ))}
-              </div>
-              <div className="text-xs font-semibold text-gray-500">
-                Based on {totalReviewsCount} verified buyers
-              </div>
-              <div className="mt-2 text-[11px] text-emerald-800 font-bold bg-emerald-100/70 py-0.5 px-2 rounded-full inline-block">
-                98% would recommend this product
-              </div>
-            </div>
-
-            {/* Rating Distribution Bars */}
-            <div className="md:col-span-8 space-y-2">
-              {ratingCounts.map(({ stars, count, percentage }) => (
-                <div key={stars} className="flex items-center gap-3 text-xs">
-                  <span className="w-12 font-bold text-gray-700 flex items-center gap-1">
-                    <span>{stars}</span>
-                    <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-400" />
-                  </span>
-                  <div className="flex-1 h-2.5 bg-gray-200 rounded-full overflow-hidden">
-                    <div
-                      className="h-full bg-amber-300 rounded-full transition-all duration-500"
-                      style={{ width: `${percentage}%` }}
-                    />
+          {totalReviewsCount > 0 && (
+            <>
+              {/* Rating Breakdown & Score Card */}
+              <div className="grid grid-cols-1 md:grid-cols-12 gap-8 items-center bg-[#FAF9F6] p-6 rounded-2xl border border-gray-200/80">
+                {/* Big Rating Number */}
+                <div className="md:col-span-4 text-center md:border-r md:border-gray-200/80 md:pr-6">
+                  <div className="text-5xl font-black text-gray-900 tracking-tight">{averageRating}</div>
+                  <div className="flex items-center justify-center text-amber-400 my-2">
+                    {[...Array(5)].map((_, i) => (
+                      <Star
+                        key={i}
+                        className={`w-5 h-5 ${
+                          i < Math.floor(averageRating) ? 'fill-amber-400 text-amber-400' : 'text-gray-300'
+                        }`}
+                      />
+                    ))}
                   </div>
-                  <span className="w-10 text-right text-gray-500 font-mono text-[11px]">
-                    {count}
-                  </span>
+                  <div className="text-xs font-semibold text-gray-500">
+                    Based on {totalReviewsCount} verified buyers
+                  </div>
                 </div>
-              ))}
-            </div>
-          </div>
 
-          {/* Filter Pills */}
-          <div className="flex items-center gap-2 flex-wrap pt-2">
-            <span className="text-xs font-bold text-gray-500 mr-1">Filter By:</span>
-            <button
-              type="button"
-              onClick={() => setReviewFilter('all')}
-              className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${
-                reviewFilter === 'all'
-                  ? 'bg-[#174E37] text-white shadow-xs'
-                  : 'bg-gray-100 text-gray-600 hover:bg-gray-200'
-              }`}
-            >
-              All ({reviews.length})
-            </button>
-            <button
-              type="button"
-              onClick={() => setReviewFilter('5')}
-              className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-1 ${
-                reviewFilter === '5'
-                  ? 'bg-[#174E37] text-white shadow-xs'
-                  : 'bg-gray-100 text-gray-600 hover:bg-gray-200'
-              }`}
-            >
-              <span>5 Stars</span>
-              <Star className="w-3 h-3 fill-current" />
-            </button>
-            <button
-              type="button"
-              onClick={() => setReviewFilter('4')}
-              className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-1 ${
-                reviewFilter === '4'
-                  ? 'bg-[#174E37] text-white shadow-xs'
-                  : 'bg-gray-100 text-gray-600 hover:bg-gray-200'
-              }`}
-            >
-              <span>4 Stars</span>
-              <Star className="w-3 h-3 fill-current" />
-            </button>
-            <button
-              type="button"
-              onClick={() => setReviewFilter('verified')}
-              className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${
-                reviewFilter === 'verified'
-                  ? 'bg-[#174E37] text-white shadow-xs'
-                  : 'bg-gray-100 text-gray-600 hover:bg-gray-200'
-              }`}
-            >
-              Verified Buyers Only
-            </button>
-          </div>
+                {/* Rating Distribution Bars */}
+                <div className="md:col-span-8 space-y-2">
+                  {ratingCounts.map(({ stars, count, percentage }) => (
+                    <div key={stars} className="flex items-center gap-3 text-xs">
+                      <span className="w-12 font-bold text-gray-700 flex items-center gap-1">
+                        <span>{stars}</span>
+                        <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-400" />
+                      </span>
+                      <div className="flex-1 h-2.5 bg-gray-200 rounded-full overflow-hidden">
+                        <div
+                          className="h-full bg-amber-300 rounded-full transition-all duration-500"
+                          style={{ width: `${percentage}%` }}
+                        />
+                      </div>
+                      <span className="w-10 text-right text-gray-500 font-mono text-[11px]">
+                        {count}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              {/* Filter Pills */}
+              <div className="flex items-center gap-2 flex-wrap pt-2">
+                <span className="text-xs font-bold text-gray-500 mr-1">Filter By:</span>
+                <button
+                  type="button"
+                  onClick={() => setReviewFilter('all')}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${
+                    reviewFilter === 'all'
+                      ? 'bg-[#174E37] text-white shadow-xs'
+                      : 'bg-gray-100 text-gray-600 hover:bg-gray-200'
+                  }`}
+                >
+                  All ({reviews.length})
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setReviewFilter('5')}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-1 ${
+                    reviewFilter === '5'
+                      ? 'bg-[#174E37] text-white shadow-xs'
+                      : 'bg-gray-100 text-gray-600 hover:bg-gray-200'
+                  }`}
+                >
+                  <span>5 Stars</span>
+                  <Star className="w-3 h-3 fill-current" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setReviewFilter('4')}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-1 ${
+                    reviewFilter === '4'
+                      ? 'bg-[#174E37] text-white shadow-xs'
+                      : 'bg-gray-100 text-gray-600 hover:bg-gray-200'
+                  }`}
+                >
+                  <span>4 Stars</span>
+                  <Star className="w-3 h-3 fill-current" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setReviewFilter('verified')}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${
+                    reviewFilter === 'verified'
+                      ? 'bg-[#174E37] text-white shadow-xs'
+                      : 'bg-gray-100 text-gray-600 hover:bg-gray-200'
+                  }`}
+                >
+                  Verified Buyers Only
+                </button>
+              </div>
+            </>
+          )}
 
           {/* Individual Reviews List */}
           <div className="space-y-4 pt-2">
             {filteredReviews.length === 0 ? (
               <div className="text-center py-10 bg-[#FAF9F6] rounded-xl border border-dashed border-gray-300">
                 <MessageSquare className="w-8 h-8 text-gray-300 mx-auto mb-2" />
-                <h4 className="text-sm font-bold text-gray-800">No Reviews Match Filter</h4>
+                <h4 className="text-sm font-bold text-gray-800">
+                  {reviews.length === 0 ? 'No Reviews Yet' : 'No Reviews Match Filter'}
+                </h4>
                 <p className="text-xs text-gray-500 mt-1">Be the first to share your experience with this formulation!</p>
                 <button
                   type="button"

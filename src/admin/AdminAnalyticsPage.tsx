@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Download, TrendingUp, TrendingDown } from 'lucide-react';
+import { Download } from 'lucide-react';
 import { api } from '../lib/api';
 
 export const AdminAnalyticsPage: React.FC = () => {
@@ -29,12 +29,13 @@ export const AdminAnalyticsPage: React.FC = () => {
 
   const handleExportCSV = () => {
     if (!data) return;
+    const overview = data.overview || data.kpiCards || {};
     const csvContent = "data:text/csv;charset=utf-8," +
       "Metric,Value\n" +
-      `Total Revenue,Rs. ${data.overview?.revenue?.amount || 14200}\n` +
-      `Total Orders,${data.overview?.orders?.count || 18}\n` +
-      `Average Order Value,Rs. ${data.overview?.aov?.amount || 788}\n` +
-      `Conversion Rate,${data.overview?.conversionRate?.rate || 3.4}%\n`;
+      `Total Revenue,Rs. ${overview.revenue?.amount ?? 0}\n` +
+      `Total Orders,${overview.orders?.count ?? 0}\n` +
+      `Average Order Value,Rs. ${overview.aov?.amount ?? 0}\n` +
+      `Conversion Rate,${overview.conversionRate?.rate ?? 0}%\n`;
     const encodedUri = encodeURI(csvContent);
     const link = document.createElement("a");
     link.setAttribute("href", encodedUri);
@@ -56,11 +57,14 @@ export const AdminAnalyticsPage: React.FC = () => {
     );
   }
 
-  const { overview } = data;
+  const overview = data.overview || data.kpiCards || {};
+  const funnel: Array<{ label: string; count: number; percent: number }> = Array.isArray(data.funnel) ? data.funnel : [];
+  const paymentMethods: Array<{ method: string; count?: number; percentage: number }> = Array.isArray(data.paymentMethods) ? data.paymentMethods : [];
+  const salesByCategory: Array<{ category: string; amount: number; percentage: number }> = Array.isArray(data.salesByCategory) ? data.salesByCategory : [];
 
   return (
     <div className="space-y-4 md:space-y-6">
-      {/* Date Range Selector Pills matching MA1. Analytics.png */}
+      {/* Date Range Selector Pills */}
       <div className="flex bg-white rounded-xl p-1.5 border border-gray-200 text-xs font-bold gap-1 justify-between sm:justify-start">
         {ranges.map((r) => {
           const active = range === r;
@@ -81,242 +85,166 @@ export const AdminAnalyticsPage: React.FC = () => {
         })}
       </div>
 
-      {/* 2-Column KPI Cards matching MA1 (2-cols on mobile, 4-cols on desktop) */}
+      {/* KPI Cards */}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-        {/* Revenue */}
         <div className="bg-white p-4 rounded-xl border border-gray-200 shadow-xs">
           <div className="text-xs text-gray-500 font-medium">Revenue</div>
           <div className="text-lg md:text-2xl font-extrabold text-gray-900 mt-0.5">
-            Rs. {overview?.revenue?.amount?.toLocaleString('en-IN') || '42,890'}
+            Rs. {Number(overview.revenue?.amount ?? 0).toLocaleString('en-IN')}
           </div>
-          <div className="text-[11px] font-bold text-emerald-700 flex items-center gap-1 mt-1">
-            <TrendingUp className="w-3 h-3" />
-            <span>+12%</span>
+          <div className="text-[11px] font-semibold text-gray-500 mt-1">
+            Paid orders total
           </div>
         </div>
 
-        {/* Orders */}
         <div className="bg-white p-4 rounded-xl border border-gray-200 shadow-xs">
           <div className="text-xs text-gray-500 font-medium">Orders</div>
           <div className="text-lg md:text-2xl font-extrabold text-gray-900 mt-0.5">
-            {overview?.orders?.count || '58'}
+            {overview.orders?.count ?? 0}
           </div>
-          <div className="text-[11px] font-bold text-emerald-700 flex items-center gap-1 mt-1">
-            <TrendingUp className="w-3 h-3" />
-            <span>+8%</span>
+          <div className="text-[11px] font-semibold text-gray-500 mt-1">
+            In selected period
           </div>
         </div>
 
-        {/* Avg order value */}
         <div className="bg-white p-4 rounded-xl border border-gray-200 shadow-xs">
           <div className="text-xs text-gray-500 font-medium">Avg order value</div>
           <div className="text-lg md:text-2xl font-extrabold text-gray-900 mt-0.5">
-            Rs. {overview?.aov?.amount || '740'}
+            Rs. {Number(overview.aov?.amount ?? 0).toLocaleString('en-IN')}
           </div>
-          <div className="text-[11px] font-bold text-emerald-700 flex items-center gap-1 mt-1">
-            <TrendingUp className="w-3 h-3" />
-            <span>+3%</span>
+          <div className="text-[11px] font-semibold text-gray-500 mt-1">
+            Per order
           </div>
         </div>
 
-        {/* Conversion */}
         <div className="bg-white p-4 rounded-xl border border-gray-200 shadow-xs">
           <div className="text-xs text-gray-500 font-medium">Conversion</div>
           <div className="text-lg md:text-2xl font-extrabold text-gray-900 mt-0.5">
-            {overview?.conversionRate?.rate || '3.2'}%
+            {overview.conversionRate?.rate ?? 0}%
           </div>
-          <div className="text-[11px] font-bold text-red-600 flex items-center gap-1 mt-1">
-            <TrendingDown className="w-3 h-3" />
-            <span>-0.4%</span>
+          <div className="text-[11px] font-semibold text-gray-500 mt-1">
+            Paid / initiated
           </div>
         </div>
 
-        {/* New customers */}
         <div className="bg-white p-4 rounded-xl border border-gray-200 shadow-xs">
           <div className="text-xs text-gray-500 font-medium">New customers</div>
           <div className="text-lg md:text-2xl font-extrabold text-gray-900 mt-0.5">
-            {overview?.newCustomers?.count || '34'}
+            {overview.newCustomers?.count ?? 0}
           </div>
-          <div className="text-[11px] font-bold text-emerald-700 flex items-center gap-1 mt-1">
-            <TrendingUp className="w-3 h-3" />
-            <span>+15%</span>
+          <div className="text-[11px] font-semibold text-gray-500 mt-1">
+            Registered / first-time
           </div>
         </div>
 
-        {/* Repeat customers */}
         <div className="bg-white p-4 rounded-xl border border-gray-200 shadow-xs">
           <div className="text-xs text-gray-500 font-medium">Repeat customers</div>
           <div className="text-lg md:text-2xl font-extrabold text-gray-900 mt-0.5">
-            {overview?.repeatCustomers?.count || '24'}
+            {overview.repeatCustomers?.count ?? 0}
           </div>
-          <div className="text-[11px] font-bold text-emerald-700 flex items-center gap-1 mt-1">
-            <TrendingUp className="w-3 h-3" />
-            <span>+5%</span>
+          <div className="text-[11px] font-semibold text-gray-500 mt-1">
+            2+ orders
           </div>
         </div>
 
-        {/* Cancellations */}
         <div className="bg-white p-4 rounded-xl border border-gray-200 shadow-xs">
           <div className="text-xs text-gray-500 font-medium">Cancellations</div>
           <div className="text-lg md:text-2xl font-extrabold text-gray-900 mt-0.5">
-            {overview?.cancellations?.rate || '1.8'}%
+            {overview.cancellations?.rate ?? overview.cancellationRate?.rate ?? 0}%
           </div>
-          <div className="text-[11px] font-bold text-red-600 flex items-center gap-1 mt-1">
-            <TrendingUp className="w-3 h-3" />
-            <span>+0.2%</span>
+          <div className="text-[11px] font-semibold text-gray-500 mt-1">
+            Of placed orders
           </div>
         </div>
 
-        {/* Returns */}
         <div className="bg-white p-4 rounded-xl border border-gray-200 shadow-xs">
           <div className="text-xs text-gray-500 font-medium">Returns</div>
           <div className="text-lg md:text-2xl font-extrabold text-gray-900 mt-0.5">
-            {overview?.returns?.rate || '2.1'}%
+            {overview.returns?.rate ?? overview.returnRate?.rate ?? 0}%
           </div>
-          <div className="text-[11px] font-bold text-emerald-700 flex items-center gap-1 mt-1">
-            <TrendingDown className="w-3 h-3" />
-            <span>-1.1%</span>
+          <div className="text-[11px] font-semibold text-gray-500 mt-1">
+            Of placed orders
           </div>
         </div>
       </div>
 
-      {/* Conversion Funnel Card matching MA1 */}
+      {/* Conversion Funnel */}
       <div className="bg-white p-5 rounded-xl border border-gray-200 shadow-xs space-y-3">
         <h2 className="text-sm font-bold text-gray-900">Conversion funnel</h2>
-        <div className="space-y-3 text-xs">
-          <div>
-            <div className="flex justify-between font-semibold text-gray-700 mb-1">
-              <span>Visits</span>
-              <span>1,840</span>
-            </div>
-            <div className="w-full bg-gray-100 rounded-full h-2">
-              <div className="bg-[#174E37] h-2 rounded-full w-full" />
-            </div>
+        {funnel.length === 0 ? (
+          <p className="text-xs text-gray-500">No funnel activity recorded yet.</p>
+        ) : (
+          <div className="space-y-3 text-xs">
+            {funnel.map((step) => (
+              <div key={step.label}>
+                <div className="flex justify-between font-semibold text-gray-700 mb-1">
+                  <span>{step.label}</span>
+                  <span>{Number(step.count ?? 0).toLocaleString('en-IN')}</span>
+                </div>
+                <div className="w-full bg-gray-100 rounded-full h-2">
+                  <div
+                    className="bg-[#174E37] h-2 rounded-full transition-all"
+                    style={{ width: `${Math.min(100, Math.max(0, Number(step.percent ?? 0)))}%` }}
+                  />
+                </div>
+              </div>
+            ))}
           </div>
-
-          <div>
-            <div className="flex justify-between font-semibold text-gray-700 mb-1">
-              <span>Product views</span>
-              <span>1,120</span>
-            </div>
-            <div className="w-full bg-gray-100 rounded-full h-2">
-              <div className="bg-[#174E37] h-2 rounded-full w-[61%]" />
-            </div>
-          </div>
-
-          <div>
-            <div className="flex justify-between font-semibold text-gray-700 mb-1">
-              <span>Added to cart</span>
-              <span>340</span>
-            </div>
-            <div className="w-full bg-gray-100 rounded-full h-2">
-              <div className="bg-[#174E37] h-2 rounded-full w-[30%]" />
-            </div>
-          </div>
-
-          <div>
-            <div className="flex justify-between font-semibold text-gray-700 mb-1">
-              <span>Checkout</span>
-              <span>120</span>
-            </div>
-            <div className="w-full bg-gray-100 rounded-full h-2">
-              <div className="bg-[#174E37] h-2 rounded-full w-[11%]" />
-            </div>
-          </div>
-
-          <div>
-            <div className="flex justify-between font-semibold text-gray-700 mb-1">
-              <span>Paid orders</span>
-              <span>58</span>
-            </div>
-            <div className="w-full bg-gray-100 rounded-full h-2">
-              <div className="bg-[#174E37] h-2 rounded-full w-[5%]" />
-            </div>
-          </div>
-        </div>
+        )}
       </div>
 
-      {/* Payment methods & Sales by category matching MA1 */}
+      {/* Payment methods & Sales by category */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-        {/* Payment Methods */}
         <div className="bg-white p-5 rounded-xl border border-gray-200 shadow-xs space-y-3">
           <h2 className="text-sm font-bold text-gray-900">Payment methods</h2>
-          <div className="space-y-3 text-xs">
-            <div>
-              <div className="flex justify-between font-semibold text-gray-700 mb-1">
-                <span>UPI</span>
-                <span>65%</span>
-              </div>
-              <div className="w-full bg-gray-100 rounded-full h-2">
-                <div className="bg-[#174E37] h-2 rounded-full w-[65%]" />
-              </div>
+          {paymentMethods.length === 0 ? (
+            <p className="text-xs text-gray-500">No order payment data yet.</p>
+          ) : (
+            <div className="space-y-3 text-xs">
+              {paymentMethods.map((pm) => (
+                <div key={pm.method}>
+                  <div className="flex justify-between font-semibold text-gray-700 mb-1">
+                    <span>{pm.method}</span>
+                    <span>{pm.percentage ?? 0}%</span>
+                  </div>
+                  <div className="w-full bg-gray-100 rounded-full h-2">
+                    <div
+                      className="bg-[#174E37] h-2 rounded-full transition-all"
+                      style={{ width: `${Math.min(100, Math.max(0, Number(pm.percentage ?? 0)))}%` }}
+                    />
+                  </div>
+                </div>
+              ))}
             </div>
-            <div>
-              <div className="flex justify-between font-semibold text-gray-700 mb-1">
-                <span>Cards and netbanking</span>
-                <span>22%</span>
-              </div>
-              <div className="w-full bg-gray-100 rounded-full h-2">
-                <div className="bg-[#174E37] h-2 rounded-full w-[22%]" />
-              </div>
-            </div>
-            <div>
-              <div className="flex justify-between font-semibold text-gray-700 mb-1">
-                <span>Cash on delivery</span>
-                <span>13%</span>
-              </div>
-              <div className="w-full bg-gray-100 rounded-full h-2">
-                <div className="bg-[#174E37] h-2 rounded-full w-[13%]" />
-              </div>
-            </div>
-          </div>
+          )}
         </div>
 
-        {/* Sales by category */}
         <div className="bg-white p-5 rounded-xl border border-gray-200 shadow-xs space-y-3">
           <h2 className="text-sm font-bold text-gray-900">Sales by category</h2>
-          <div className="space-y-3 text-xs">
-            <div>
-              <div className="flex justify-between font-semibold text-gray-700 mb-1">
-                <span>Tablets</span>
-                <span>Rs. 18,400</span>
-              </div>
-              <div className="w-full bg-gray-100 rounded-full h-2">
-                <div className="bg-[#174E37] h-2 rounded-full w-[70%]" />
-              </div>
+          {salesByCategory.length === 0 ? (
+            <p className="text-xs text-gray-500">No categories or category sales yet.</p>
+          ) : (
+            <div className="space-y-3 text-xs">
+              {salesByCategory.map((cat) => (
+                <div key={cat.category}>
+                  <div className="flex justify-between font-semibold text-gray-700 mb-1">
+                    <span>{cat.category}</span>
+                    <span>Rs. {Number(cat.amount ?? 0).toLocaleString('en-IN')}</span>
+                  </div>
+                  <div className="w-full bg-gray-100 rounded-full h-2">
+                    <div
+                      className="bg-[#174E37] h-2 rounded-full transition-all"
+                      style={{ width: `${Math.min(100, Math.max(0, Number(cat.percentage ?? 0)))}%` }}
+                    />
+                  </div>
+                </div>
+              ))}
             </div>
-            <div>
-              <div className="flex justify-between font-semibold text-gray-700 mb-1">
-                <span>Syrups</span>
-                <span>Rs. 12,200</span>
-              </div>
-              <div className="w-full bg-gray-100 rounded-full h-2">
-                <div className="bg-[#174E37] h-2 rounded-full w-[50%]" />
-              </div>
-            </div>
-            <div>
-              <div className="flex justify-between font-semibold text-gray-700 mb-1">
-                <span>Combos</span>
-                <span>Rs. 8,600</span>
-              </div>
-              <div className="w-full bg-gray-100 rounded-full h-2">
-                <div className="bg-[#174E37] h-2 rounded-full w-[35%]" />
-              </div>
-            </div>
-            <div>
-              <div className="flex justify-between font-semibold text-gray-700 mb-1">
-                <span>Powders</span>
-                <span>Rs. 3,690</span>
-              </div>
-              <div className="w-full bg-gray-100 rounded-full h-2">
-                <div className="bg-[#174E37] h-2 rounded-full w-[15%]" />
-              </div>
-            </div>
-          </div>
+          )}
         </div>
       </div>
 
-      {/* Export CSV Button matching MA1 */}
+      {/* Export CSV Button */}
       <button
         type="button"
         onClick={handleExportCSV}
