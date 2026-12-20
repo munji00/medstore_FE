@@ -16,9 +16,16 @@ import {
   ChevronDown,
   Info,
   FileText,
-  Layers
+  Layers,
+  ArrowLeft,
+  ArrowRight,
+  RefreshCw,
+  AlertCircle,
+  Star as StarIcon
 } from 'lucide-react';
 import { api } from '../lib/api';
+import { uploadOptimizedImageToR2 } from '../lib/r2-upload';
+import { validateImageFile } from '../lib/image-optimizer';
 
 export const AdminProductsPage: React.FC = () => {
   const navigate = useNavigate();
@@ -62,6 +69,26 @@ export const AdminProductsPage: React.FC = () => {
   // Refs for mobile/desktop file pickers
   const primaryFileInputRef = useRef<HTMLInputElement>(null);
   const secondaryFileInputRef = useRef<HTMLInputElement>(null);
+
+  // R2 direct upload progress & retry state
+  const [primaryUpload, setPrimaryUpload] = useState<{ uploading: boolean; progress: number; error: string | null; failedFile: File | null }>({
+    uploading: false,
+    progress: 0,
+    error: null,
+    failedFile: null
+  });
+  const [secondaryUpload, setSecondaryUpload] = useState<{ uploading: boolean; progress: number; error: string | null; failedFiles: File[] }>({
+    uploading: false,
+    progress: 0,
+    error: null,
+    failedFiles: []
+  });
+  const [comboUpload, setComboUpload] = useState<{ uploading: boolean; progress: number; error: string | null; failedFile: File | null }>({
+    uploading: false,
+    progress: 0,
+    error: null,
+    failedFile: null
+  });
 
   const defaultFormData = {
     id: '',
@@ -157,10 +184,16 @@ export const AdminProductsPage: React.FC = () => {
       isActive: true
     });
     setModalTab('basic');
+    setPrimaryUpload({ uploading: false, progress: 0, error: null, failedFile: null });
+    setSecondaryUpload({ uploading: false, progress: 0, error: null, failedFiles: [] });
+    setComboUpload({ uploading: false, progress: 0, error: null, failedFile: null });
     setIsModalOpen(true);
   };
 
   const handleOpenEditModal = (prod: any) => {
+    setPrimaryUpload({ uploading: false, progress: 0, error: null, failedFile: null });
+    setSecondaryUpload({ uploading: false, progress: 0, error: null, failedFiles: [] });
+    setComboUpload({ uploading: false, progress: 0, error: null, failedFile: null });
     setEditingProduct(prod);
     fetchProductCombos(prod.id);
     setNewComboData({
@@ -230,22 +263,95 @@ export const AdminProductsPage: React.FC = () => {
     setIsModalOpen(true);
   };
 
-  const handlePrimaryFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    const reader = new FileReader();
-    reader.onload = () => {
-      if (typeof reader.result === 'string') {
-        setFormData(prev => ({ ...prev, primaryImage: reader.result as string }));
-      }
-    };
-    reader.readAsDataURL(file);
-    e.target.value = '';
+  const uploadPrimaryFile = async (file: File) => {
+    setPrimaryUpload({ uploading: true, progress: 5, error: null, failedFile: null });
+    try {
+      validateImageFile(file, 'PRODUCT');
+      const productId = formData.id || `prod_${Date.now()}`;
+      const uploaded = await uploadOptimizedImageToR2({
+        file,
+        resourceType: 'PRODUCT',
+        resourceId: productId,
+        isPrimary: true,
+        isDraft: !editingProduct,
+        sortOrder: 0,
+        onProgress: (pct) => setPrimaryUpload((prev) => ({ ...prev, progress: pct }))
+      });
+      setFormData((prev) => ({ ...prev, id: prev.id || productId, primaryImage: uploaded.publicUrl }));
+      setPrimaryUpload({ uploading: false, progress: 100, error: null, failedFile: null });
+    } catch (err: any) {
+      setPrimaryUpload({
+        uploading: false,
+        progress: 0,
+        error: err.message || 'Primary image upload failed',
+        failedFile: file
+      });
+    }
   };
 
-  const handleSecondaryFilesSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const files = e.target.files;
-    if (!files || files.length === 0) return;
+  const handlePrimaryFileSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    await uploadPrimaryFile(file);
+  };
+
+  const uploadSecondaryBatch = async (filesToUpload: File[]) => {
+    if (!filesToUpload.length) return;
+    setSecondaryUpload({ uploading: true, progress: 5, error: null, failedFiles: [] });
+    const productId = formData.id || `prod_${Date.now()}`;
+    const progressByFile = new Array(filesToUpload.length).fill(0);
+    const failed: File[] = [];
+    let lastErr: string | null = null;
+
+    const results = await Promise.all(
+      filesToUpload.map(async (file, i) => {
+        try {
+          validateImageFile(file, 'PRODUCT');
+          const res = await uploadOptimizedImageToR2({
+            file,
+            resourceType: 'PRODUCT',
+            resourceId: productId,
+            isPrimary: false,
+            isDraft: !editingProduct,
+            sortOrder: formData.secondaryImages.length + i + 1,
+            onProgress: (pct) => {
+              progressByFile[i] = pct;
+              const avg = Math.round(progressByFile.reduce((a, b) => a + b, 0) / filesToUpload.length);
+              setSecondaryUpload((prev) => ({ ...prev, progress: avg }));
+            }
+          });
+          return res.publicUrl;
+        } catch (err: any) {
+          failed.push(file);
+          lastErr = err.message || 'Gallery upload failed';
+          return null;
+        }
+      })
+    );
+
+    const uploadedUrls = results.filter((u): u is string => Boolean(u));
+
+    if (uploadedUrls.length > 0) {
+      setFormData((prev) => ({
+        ...prev,
+        id: prev.id || productId,
+        secondaryImages: [...prev.secondaryImages, ...uploadedUrls].slice(0, 4)
+      }));
+    }
+
+    setSecondaryUpload({
+      uploading: false,
+      progress: failed.length === 0 ? 100 : 0,
+      error: lastErr,
+      failedFiles: failed
+    });
+  };
+
+  const handleSecondaryFilesSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const selectedFiles = e.target.files ? Array.from(e.target.files) : [];
+    e.target.value = '';
+    if (selectedFiles.length === 0) return;
 
     const remaining = 4 - formData.secondaryImages.length;
     if (remaining <= 0) {
@@ -253,30 +359,43 @@ export const AdminProductsPage: React.FC = () => {
       return;
     }
 
-    const toProcess = Array.from(files).slice(0, remaining);
-    toProcess.forEach(file => {
-      const reader = new FileReader();
-      reader.onload = () => {
-        if (typeof reader.result === 'string') {
-          setFormData(prev => {
-            if (prev.secondaryImages.length >= 4) return prev;
-            return {
-              ...prev,
-              secondaryImages: [...prev.secondaryImages, reader.result as string]
-            };
-          });
-        }
-      };
-      reader.readAsDataURL(file);
-    });
-    e.target.value = '';
+    const toProcess = selectedFiles.slice(0, remaining);
+    await uploadSecondaryBatch(toProcess);
   };
 
   const handleRemoveSecondaryImage = (idx: number) => {
+    if (!window.confirm('Remove this gallery image?')) return;
     setFormData(prev => ({
       ...prev,
       secondaryImages: prev.secondaryImages.filter((_, i) => i !== idx)
     }));
+  };
+
+  const handleMoveSecondaryImage = (idx: number, direction: -1 | 1) => {
+    const target = idx + direction;
+    if (target < 0 || target >= formData.secondaryImages.length) return;
+    setFormData((prev) => {
+      const next = [...prev.secondaryImages];
+      const [moved] = next.splice(idx, 1);
+      next.splice(target, 0, moved);
+      return { ...prev, secondaryImages: next };
+    });
+  };
+
+  const handlePromoteSecondaryToPrimary = (idx: number) => {
+    const chosen = formData.secondaryImages[idx];
+    if (!chosen) return;
+    setFormData((prev) => {
+      const remaining = prev.secondaryImages.filter((_, i) => i !== idx);
+      if (prev.primaryImage && prev.primaryImage !== '/dummy-product.jpg') {
+        remaining.splice(idx, 0, prev.primaryImage);
+      }
+      return {
+        ...prev,
+        primaryImage: chosen,
+        secondaryImages: remaining.slice(0, 4)
+      };
+    });
   };
 
   const fetchProductCombos = async (prodId: string) => {
@@ -291,29 +410,35 @@ export const AdminProductsPage: React.FC = () => {
     }
   };
 
+  const uploadComboFile = async (file: File) => {
+    setComboUpload({ uploading: true, progress: 5, error: null, failedFile: null });
+    try {
+      validateImageFile(file, 'COMBO');
+      const uploaded = await uploadOptimizedImageToR2({
+        file,
+        resourceType: 'COMBO',
+        resourceId: `combo_${formData.id || 'prod'}`,
+        isPrimary: true,
+        isDraft: true,
+        onProgress: (pct) => setComboUpload((prev) => ({ ...prev, progress: pct }))
+      });
+      setNewComboData((prev) => ({ ...prev, image: uploaded.publicUrl }));
+      setComboUpload({ uploading: false, progress: 100, error: null, failedFile: null });
+    } catch (err: any) {
+      setComboUpload({
+        uploading: false,
+        progress: 0,
+        error: err.message || 'Combo image upload failed',
+        failedFile: file
+      });
+    }
+  };
+
   const handleComboImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
-    if (!file) return;
-
-    try {
-      const res = await api.uploadImage(file, `combo-${formData.id || 'prod'}`, 'combos');
-      if (res.success && res.url) {
-        setNewComboData(prev => ({ ...prev, image: res.url }));
-        e.target.value = '';
-        return;
-      }
-    } catch (err) {
-      console.warn('Combo upload failed, using data url fallback:', err);
-    }
-
-    const reader = new FileReader();
-    reader.onload = () => {
-      if (typeof reader.result === 'string') {
-        setNewComboData(prev => ({ ...prev, image: reader.result as string }));
-      }
-    };
-    reader.readAsDataURL(file);
     e.target.value = '';
+    if (!file) return;
+    await uploadComboFile(file);
   };
 
   const handleSaveNewCombo = async () => {
@@ -1159,7 +1284,11 @@ export const AdminProductsPage: React.FC = () => {
                           />
                           <button
                             type="button"
-                            onClick={() => setFormData({ ...formData, primaryImage: '/dummy-product.jpg' })}
+                            onClick={() => {
+                              if (window.confirm('Remove primary image?')) {
+                                setFormData({ ...formData, primaryImage: '/dummy-product.jpg' });
+                              }
+                            }}
                             className="absolute top-1 right-1 p-1 bg-red-600 hover:bg-red-700 text-white rounded-full shadow-md transition-transform group-hover:scale-105"
                             title="Remove primary image"
                           >
@@ -1173,16 +1302,39 @@ export const AdminProductsPage: React.FC = () => {
 
                       <button
                         type="button"
+                        disabled={primaryUpload.uploading}
                         onClick={() => primaryFileInputRef.current?.click()}
-                        className="aspect-square rounded-lg border-2 border-dashed border-[#174E37]/50 hover:border-[#174E37] bg-white hover:bg-emerald-50/50 flex flex-col items-center justify-center gap-1.5 transition-colors p-2 text-center"
+                        className="aspect-square rounded-lg border-2 border-dashed border-[#174E37]/50 hover:border-[#174E37] disabled:opacity-60 bg-white hover:bg-emerald-50/50 flex flex-col items-center justify-center gap-1.5 transition-colors p-2 text-center"
                       >
                         <Plus className="w-5 h-5 text-[#174E37]" />
                         <span className="text-xs font-bold text-[#174E37]">
-                          {formData.primaryImage && formData.primaryImage !== '/dummy-product.jpg' ? 'Change Image' : 'Add Image'}
+                          {primaryUpload.uploading
+                            ? `${primaryUpload.progress}%`
+                            : formData.primaryImage && formData.primaryImage !== '/dummy-product.jpg'
+                              ? 'Change Image'
+                              : 'Upload to R2'}
                         </span>
-                        <span className="text-[10px] text-gray-400">Mobile or file</span>
+                        <span className="text-[10px] text-gray-400">WebP optimized · max 5MB</span>
                       </button>
                     </div>
+                    {primaryUpload.uploading && (
+                      <div className="mt-2 space-y-1">
+                        <div className="w-full h-1.5 bg-gray-200 rounded-full overflow-hidden">
+                          <div className="h-full bg-[#174E37] transition-all" style={{ width: `${primaryUpload.progress}%` }} />
+                        </div>
+                        <p className="text-[11px] font-semibold text-[#174E37]">Optimizing & uploading primary image... {primaryUpload.progress}%</p>
+                      </div>
+                    )}
+                    {primaryUpload.error && (
+                      <div className="mt-2 flex items-center justify-between gap-2 text-[11px] text-red-600 font-semibold">
+                        <span className="flex items-center gap-1"><AlertCircle className="w-3.5 h-3.5" /> {primaryUpload.error}</span>
+                        {primaryUpload.failedFile && (
+                          <button type="button" onClick={() => uploadPrimaryFile(primaryUpload.failedFile!)} className="px-2 py-1 bg-amber-50 border border-amber-300 text-amber-800 rounded flex items-center gap-1">
+                            <RefreshCw className="w-3 h-3" /> Retry
+                          </button>
+                        )}
+                      </div>
+                    )}
                   </div>
 
                   {/* Secondary Images (Max 4) */}
@@ -1219,9 +1371,37 @@ export const AdminProductsPage: React.FC = () => {
                           >
                             <X className="w-3.5 h-3.5" />
                           </button>
-                          <span className="absolute bottom-1 left-1 bg-black/60 text-white text-[9px] px-1 rounded">
-                            #{idx + 1}
-                          </span>
+                          <div className="absolute bottom-1 left-1 right-1 flex items-center justify-between gap-1">
+                            <span className="bg-black/60 text-white text-[9px] px-1 rounded">#{idx + 1}</span>
+                            <div className="flex items-center gap-0.5 bg-white/95 rounded border border-gray-200 px-0.5">
+                              <button
+                                type="button"
+                                disabled={idx === 0}
+                                onClick={() => handleMoveSecondaryImage(idx, -1)}
+                                className="p-0.5 text-gray-700 hover:text-[#174E37] disabled:opacity-30"
+                                title="Move left"
+                              >
+                                <ArrowLeft className="w-3 h-3" />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => handlePromoteSecondaryToPrimary(idx)}
+                                className="p-0.5 text-amber-600 hover:text-amber-700"
+                                title="Set as primary image"
+                              >
+                                <StarIcon className="w-3 h-3" />
+                              </button>
+                              <button
+                                type="button"
+                                disabled={idx === formData.secondaryImages.length - 1}
+                                onClick={() => handleMoveSecondaryImage(idx, 1)}
+                                className="p-0.5 text-gray-700 hover:text-[#174E37] disabled:opacity-30"
+                                title="Move right"
+                              >
+                                <ArrowRight className="w-3 h-3" />
+                              </button>
+                            </div>
+                          </div>
                         </div>
                       ))}
 
@@ -1229,15 +1409,36 @@ export const AdminProductsPage: React.FC = () => {
                       {formData.secondaryImages.length < 4 && (
                         <button
                           type="button"
+                          disabled={secondaryUpload.uploading}
                           onClick={() => secondaryFileInputRef.current?.click()}
-                          className="aspect-square rounded-lg border-2 border-dashed border-[#174E37]/50 hover:border-[#174E37] bg-white hover:bg-emerald-50/50 flex flex-col items-center justify-center gap-1.5 transition-colors p-2 text-center"
+                          className="aspect-square rounded-lg border-2 border-dashed border-[#174E37]/50 hover:border-[#174E37] disabled:opacity-60 bg-white hover:bg-emerald-50/50 flex flex-col items-center justify-center gap-1.5 transition-colors p-2 text-center"
                         >
                           <Plus className="w-5 h-5 text-[#174E37]" />
-                          <span className="text-xs font-bold text-[#174E37]">Add Image</span>
-                          <span className="text-[10px] text-gray-400">Mobile or file</span>
+                          <span className="text-xs font-bold text-[#174E37]">
+                            {secondaryUpload.uploading ? `${secondaryUpload.progress}%` : 'Upload to R2'}
+                          </span>
+                          <span className="text-[10px] text-gray-400">WebP · max 5MB</span>
                         </button>
                       )}
                     </div>
+                    {secondaryUpload.uploading && (
+                      <div className="mt-2 space-y-1">
+                        <div className="w-full h-1.5 bg-gray-200 rounded-full overflow-hidden">
+                          <div className="h-full bg-[#174E37] transition-all" style={{ width: `${secondaryUpload.progress}%` }} />
+                        </div>
+                        <p className="text-[11px] font-semibold text-[#174E37]">Optimizing & uploading gallery images... {secondaryUpload.progress}%</p>
+                      </div>
+                    )}
+                    {secondaryUpload.error && (
+                      <div className="mt-2 flex items-center justify-between gap-2 text-[11px] text-red-600 font-semibold">
+                        <span className="flex items-center gap-1"><AlertCircle className="w-3.5 h-3.5" /> {secondaryUpload.error}</span>
+                        {secondaryUpload.failedFiles.length > 0 && (
+                          <button type="button" onClick={() => uploadSecondaryBatch(secondaryUpload.failedFiles)} className="px-2 py-1 bg-amber-50 border border-amber-300 text-amber-800 rounded flex items-center gap-1">
+                            <RefreshCw className="w-3 h-3" /> Retry Failed
+                          </button>
+                        )}
+                      </div>
+                    )}
                   </div>
                 </div>
               )}
@@ -1588,12 +1789,23 @@ export const AdminProductsPage: React.FC = () => {
                           <div className="flex-1 min-w-0">
                             <button
                               type="button"
+                              disabled={comboUpload.uploading}
                               onClick={() => comboImageInputRef.current?.click()}
-                              className="px-3 py-1.5 bg-white border border-gray-300 hover:border-[#174E37] text-gray-700 rounded-lg text-xs font-semibold flex items-center gap-1.5 shadow-2xs transition-colors cursor-pointer"
+                              className="px-3 py-1.5 bg-white border border-gray-300 hover:border-[#174E37] disabled:opacity-60 text-gray-700 rounded-lg text-xs font-semibold flex items-center gap-1.5 shadow-2xs transition-colors cursor-pointer"
                             >
                               <Upload className="w-3.5 h-3.5" />
-                              <span>Choose Combo Image</span>
+                              <span>{comboUpload.uploading ? `Uploading ${comboUpload.progress}%` : 'Upload Combo Image to R2'}</span>
                             </button>
+                            {comboUpload.error && (
+                              <div className="mt-1 flex items-center gap-2 text-[10px] text-red-600 font-semibold">
+                                <span>{comboUpload.error}</span>
+                                {comboUpload.failedFile && (
+                                  <button type="button" onClick={() => uploadComboFile(comboUpload.failedFile!)} className="underline text-amber-700">
+                                    Retry
+                                  </button>
+                                )}
+                              </div>
+                            )}
                             <p className="text-[10px] text-gray-400 mt-1 truncate">
                               {newComboData.image ? (newComboData.image.startsWith('/uploads/') ? newComboData.image : 'Image selected') : 'Defaults to product primary image if left empty'}
                             </p>

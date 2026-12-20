@@ -14,6 +14,7 @@ import {
   AlertCircle
 } from 'lucide-react';
 import { api } from '../lib/api';
+import { AdminImageUploader } from '../components/AdminImageUploader';
 
 export const AdminBannersPage: React.FC = () => {
   const [activeTab, setActiveTab] = useState<'banners' | 'notices'>('banners');
@@ -545,50 +546,27 @@ export const AdminBannersPage: React.FC = () => {
                 />
               </div>
 
-              {/* Image Input & Preview */}
-              <div>
-                <label className="block font-bold text-gray-700 mb-0.5">Banner Image *</label>
-                <p className="text-[11px] text-gray-500 mb-1.5">
-                  Recommended size: <span className="font-semibold text-gray-700">1400 × 400 px</span> (7:2 aspect ratio). Images render completely edge-to-edge without cropping.
+              {/* Image Input & Preview (Direct Cloudflare R2) */}
+              <div className="space-y-2">
+                <p className="text-[11px] text-gray-500">
+                  Recommended size: <span className="font-semibold text-gray-700">1400 × 400 px</span> (7:2 aspect ratio). Generates desktop & mobile WebP variants automatically.
                 </p>
-                <input
-                  ref={bannerFileInputRef}
-                  type="file"
-                  accept="image/*"
-                  className="hidden"
-                  onChange={handleBannerImageSelect}
+                <AdminImageUploader
+                  resourceType="BANNER"
+                  resourceId={editingBanner?.id || 'banner_draft'}
+                  value={bannerFormData.imageUrl}
+                  label="Banner Image *"
+                  helperText="Stored directly in Cloudflare R2 under banners/"
+                  onChange={(url) => setBannerFormData((prev) => ({ ...prev, imageUrl: url }))}
+                  onRemove={() => setBannerFormData((prev) => ({ ...prev, imageUrl: '' }))}
                 />
-
-                <div className="space-y-2">
-                  {bannerFormData.imageUrl && (
-                    <div className="relative aspect-[7/2] bg-white rounded-lg overflow-hidden border border-gray-200 flex items-center justify-center">
-                      <img
-                        src={bannerFormData.imageUrl}
-                        alt="Preview"
-                        className="w-full h-full object-contain"
-                        onError={(e) => { (e.target as HTMLImageElement).src = '/dummy-product.jpg'; }}
-                      />
-                    </div>
-                  )}
-
-                  <div className="flex items-center gap-2">
-                    <button
-                      type="button"
-                      onClick={() => bannerFileInputRef.current?.click()}
-                      className="flex-1 bg-gray-100 hover:bg-gray-200 text-gray-700 font-bold py-2 px-3 rounded-lg flex items-center justify-center gap-1.5 transition-colors text-xs"
-                    >
-                      <Upload className="w-3.5 h-3.5" />
-                      <span>{bannerFormData.imageUrl ? 'Change Device Image' : 'Select Image from Device'}</span>
-                    </button>
-                  </div>
-                  <input
-                    type="text"
-                    placeholder="Or paste image URL"
-                    value={bannerFormData.imageUrl.startsWith('data:image/') ? '' : bannerFormData.imageUrl}
-                    onChange={(e) => setBannerFormData({ ...bannerFormData, imageUrl: e.target.value })}
-                    className="w-full border border-gray-200 rounded-lg p-2 text-xs placeholder-gray-400"
-                  />
-                </div>
+                <input
+                  type="text"
+                  placeholder="Or paste image URL"
+                  value={bannerFormData.imageUrl.startsWith('data:image/') ? '' : bannerFormData.imageUrl}
+                  onChange={(e) => setBannerFormData({ ...bannerFormData, imageUrl: e.target.value })}
+                  className="w-full border border-gray-200 rounded-lg p-2 text-xs placeholder-gray-400"
+                />
               </div>
 
               {/* Target Link */}

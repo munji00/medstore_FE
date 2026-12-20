@@ -29,6 +29,8 @@ import {
 } from 'lucide-react';
 import { api } from '../lib/api';
 import { launchShiprocketCheckout } from '../lib/shiprocket';
+import { setTabMetadata } from '../lib/seo';
+import { ResponsiveImage } from '../components/ResponsiveImage';
 
 interface ProductDetailPageProps {
   onAddToCart: (product: any, quantity: number, comboId?: string) => void;
@@ -89,6 +91,25 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({ onAddToCar
       loadProduct(slug);
     }
   }, [slug]);
+
+  useEffect(() => {
+    if (!product) {
+      if (!loading) {
+        setTabMetadata('Product Not Found | SidHerbsPharma');
+      }
+      return;
+    }
+
+    const descriptionText = `${product.shortBenefit || ''} ${product.description || ''}`
+      .replace(/\s+/g, ' ')
+      .trim()
+      .slice(0, 160);
+
+    setTabMetadata(
+      `${product.name}${product.category ? ` — ${product.category}` : ''} | SidHerbsPharma`,
+      descriptionText || `${product.name} — Rs. ${product.price} | SidHerbsPharma`
+    );
+  }, [product, loading]);
 
   const loadProduct = async (productSlug: string) => {
     setLoading(true);
@@ -373,13 +394,20 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({ onAddToCar
             )}
 
             {/* Main Interactive Product Image */}
-            <img
+            <ResponsiveImage
               src={currentImage}
+              srcSet={
+                selectedCombo && selectedCombo.image === currentImage
+                  ? selectedCombo.srcSet
+                  : product.imageVariants?.find((g: any) => g.publicUrl === currentImage)?.srcSet ||
+                    (currentImage === product.primaryImage ? product.primaryImageSrcSet : undefined)
+              }
+              sizes="(max-width: 1024px) 92vw, 600px"
               alt={product.name}
+              priority
+              width={600}
+              height={600}
               className="max-h-full max-w-full object-contain mix-blend-multiply transition-transform duration-300 group-hover:scale-105"
-              onError={(e: React.SyntheticEvent<HTMLImageElement, Event>) => {
-                (e.target as HTMLImageElement).src = '/dummy-product.jpg';
-              }}
             />
 
             {/* Mobile Arrow Controls */}
@@ -425,11 +453,14 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({ onAddToCar
                   }`}
                   aria-label={`View image ${idx + 1}`}
                 >
-                  <img
+                  <ResponsiveImage
                     src={img}
+                    srcSet={product.imageVariants?.find((g: any) => g.publicUrl === img)?.srcSet}
+                    sizes="120px"
                     alt={`Thumbnail ${idx + 1}`}
+                    width={120}
+                    height={120}
                     className="w-full h-full object-contain mix-blend-multiply"
-                    onError={(e) => { (e.target as HTMLImageElement).src = '/dummy-product.jpg'; }}
                   />
                   {/* <span className="absolute bottom-0.5 left-0.5 right-0.5 text-[8px] bg-black/50 text-white font-mono rounded text-center truncate px-0.5">
                     {idx === 0 ? 'Primary' : idx === 1 ? 'Secondary' : `View ${idx + 1}`}
@@ -598,11 +629,14 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({ onAddToCar
 
                       {/* Combo Image */}
                       <div className="w-24 h-24 sm:w-16 sm:h-16 mb-2 flex items-center justify-center bg-gray-50/60 rounded-lg p-1 border border-gray-100">
-                        <img
+                        <ResponsiveImage
                           src={comboImg}
+                          srcSet={combo.srcSet}
+                          sizes="120px"
                           alt={combo.name}
+                          width={120}
+                          height={120}
                           className="w-full h-full object-contain mix-blend-multiply"
-                          onError={(e) => { (e.target as HTMLImageElement).src = '/dummy-product.jpg'; }}
                         />
                       </div>
 

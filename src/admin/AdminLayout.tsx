@@ -13,6 +13,7 @@ import {
   Wrench,
   Settings,
   Megaphone,
+  Award,
   Search,
   ExternalLink,
   LogOut,
@@ -48,6 +49,7 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({ children }) => {
     { name: 'Dashboard', path: '/admin', icon: BarChart3 },
     { name: 'Products', path: '/admin/products', icon: Package },
     { name: 'Categories', path: '/admin/categories', icon: FolderTree },
+    { name: 'Brands', path: '/admin/brands', icon: Award },
     { name: 'Combos', path: '/admin/combos', icon: Layers },
     { name: 'Orders', path: '/admin/orders', icon: ShoppingCart },
     { name: 'Reviews and ratings', path: '/admin/ratings', icon: Star },
@@ -63,6 +65,7 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({ children }) => {
     if (p === '/admin') return 'Analytics';
     if (p.startsWith('/admin/products')) return 'Products';
     if (p.startsWith('/admin/categories')) return 'Categories';
+    if (p.startsWith('/admin/brands')) return 'Brands';
     if (p.startsWith('/admin/combos')) return 'Combos';
     if (p.startsWith('/admin/orders')) return 'Orders';
     if (p.startsWith('/admin/ratings')) return 'Reviews and ratings';

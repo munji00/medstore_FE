@@ -527,5 +527,89 @@ export const api = {
     request<{ success: boolean; message: string; data: { checked: number; synced: number } }>('/admin/shiprocket/orders/reconcile', {
       method: 'POST',
       body: JSON.stringify(data)
+    }),
+
+  // Cloudflare R2 Direct Media Management
+  presignMedia: (payload: {
+    resourceType: 'PRODUCT' | 'COMBO' | 'CATEGORY' | 'BANNER' | 'BRAND';
+    resourceId: string;
+    groupId?: string;
+    isDraft?: boolean;
+    files: Array<{
+      variant?: string;
+      mimeType: string;
+      fileSize: number;
+      width?: number;
+      height?: number;
+      altText?: string;
+      sortOrder?: number;
+      isPrimary?: boolean;
+    }>;
+  }) =>
+    request<{ success: boolean; data: { resourceType: string; resourceId: string; groupId: string; uploads: any[] } }>(
+      '/admin/media/presign',
+      {
+        method: 'POST',
+        body: JSON.stringify(payload)
+      }
+    ),
+  verifyMedia: (assetIds: string[]) =>
+    request<{ success: boolean; data: { assets: any[] } }>('/admin/media/verify', {
+      method: 'POST',
+      body: JSON.stringify({ assetIds })
+    }),
+  registerMedia: (payload: {
+    resourceType: 'PRODUCT' | 'COMBO' | 'CATEGORY' | 'BANNER' | 'BRAND';
+    resourceId: string;
+    groups: Array<{
+      groupId?: string;
+      assetIds: string[];
+      altText?: string;
+      sortOrder?: number;
+      isPrimary?: boolean;
+      replaceObjectKey?: string;
+    }>;
+  }) =>
+    request<{ success: boolean; data: any }>('/admin/media/register', {
+      method: 'POST',
+      body: JSON.stringify(payload)
+    }),
+  getResourceMedia: (resourceType: string, resourceId: string) =>
+    request<{ success: boolean; data: { groups: any[]; assets: any[] } }>(
+      `/admin/media/resource/${encodeURIComponent(resourceType)}/${encodeURIComponent(resourceId)}`
+    ),
+  reorderResourceMedia: (
+    resourceType: string,
+    resourceId: string,
+    payload: { orderedKeys?: string[]; orderedAssetIds?: string[]; primaryObjectKey?: string; primaryAssetId?: string }
+  ) =>
+    request<{ success: boolean; data: any }>(
+      `/admin/media/${encodeURIComponent(resourceType)}/${encodeURIComponent(resourceId)}/reorder`,
+      {
+        method: 'PUT',
+        body: JSON.stringify(payload)
+      }
+    ),
+  deleteMediaAsset: (assetId: string) =>
+    request<{ success: boolean; data: any }>(`/admin/media/${encodeURIComponent(assetId)}`, {
+      method: 'DELETE'
+    }),
+
+  // Brands (Storefront & Admin)
+  getBrands: () => request<{ success: boolean; data: any[] }>('/brands'),
+  getAdminBrands: () => request<{ success: boolean; data: any[] }>('/admin/brands'),
+  createBrand: (data: { id?: string; name: string; slug?: string; imageUrl?: string | null }) =>
+    request<{ success: boolean; data: any }>('/admin/brands', {
+      method: 'POST',
+      body: JSON.stringify(data)
+    }),
+  updateBrand: (id: string, data: { name?: string; slug?: string; imageUrl?: string | null }) =>
+    request<{ success: boolean; data: any }>(`/admin/brands/${id}`, {
+      method: 'PUT',
+      body: JSON.stringify(data)
+    }),
+  deleteBrand: (id: string) =>
+    request<{ success: boolean; message: string }>(`/admin/brands/${id}`, {
+      method: 'DELETE'
     })
 };

@@ -16,6 +16,7 @@ import {
   ArrowRight
 } from 'lucide-react';
 import { api } from '../lib/api';
+import { AdminImageUploader } from '../components/AdminImageUploader';
 
 interface ComboItem {
   id: string;
@@ -671,53 +672,24 @@ export const AdminCombosPage: React.FC = () => {
                 </div>
               </div>
 
-              {/* Combo Image Upload & URL */}
-              <div>
-                <label className="block font-bold text-gray-700 mb-1">
-                  Combo Image (Image of the bundle / pack)
-                </label>
-                <div className="flex gap-3 items-center">
-                  <div className="w-16 h-16 rounded-xl border border-dashed border-gray-300 bg-gray-50 flex items-center justify-center flex-shrink-0 overflow-hidden relative">
-                    {formData.image ? (
-                      <img
-                        src={formData.image}
-                        alt="Preview"
-                        className="w-full h-full object-contain"
-                        onError={(e) => { (e.target as HTMLImageElement).src = '/dummy-product.jpg'; }}
-                      />
-                    ) : (
-                      <ImageIcon className="w-6 h-6 text-gray-400" />
-                    )}
-                  </div>
-                  <div className="flex-1 space-y-1.5">
-                    <div className="flex gap-2">
-                      <button
-                        type="button"
-                        onClick={() => fileInputRef.current?.click()}
-                        className="px-3 py-2 bg-gray-100 hover:bg-gray-200 text-gray-800 rounded-lg text-xs font-bold transition-colors flex items-center gap-1.5"
-                      >
-                        <Upload className="w-3.5 h-3.5" />
-                        <span>Upload Image</span>
-                      </button>
-                      {formData.image && (
-                        <button
-                          type="button"
-                          onClick={() => setFormData({ ...formData, image: '' })}
-                          className="px-2.5 py-2 text-xs font-bold text-red-600 hover:bg-red-50 rounded-lg"
-                        >
-                          Remove
-                        </button>
-                      )}
-                    </div>
-                    <input
-                      type="text"
-                      value={formData.image}
-                      onChange={(e) => setFormData({ ...formData, image: e.target.value })}
-                      placeholder="Or enter direct image URL (https://...)"
-                      className="w-full p-2 border border-gray-300 rounded-lg text-xs outline-none focus:ring-1 focus:ring-[#174E37]"
-                    />
-                  </div>
-                </div>
+              {/* Combo Image Upload & URL (Direct Cloudflare R2) */}
+              <div className="space-y-2">
+                <AdminImageUploader
+                  resourceType="COMBO"
+                  resourceId={editingCombo?.id || `combo_${formData.productId || 'draft'}`}
+                  value={formData.image}
+                  label="Combo Image (Image of the bundle / pack)"
+                  helperText="Optimized to WebP (300px, 600px, 1200px) and stored in Cloudflare R2"
+                  onChange={(url) => setFormData((prev) => ({ ...prev, image: url }))}
+                  onRemove={() => setFormData((prev) => ({ ...prev, image: '' }))}
+                />
+                <input
+                  type="text"
+                  value={formData.image}
+                  onChange={(e) => setFormData({ ...formData, image: e.target.value })}
+                  placeholder="Or enter direct image URL (https://...)"
+                  className="w-full p-2 border border-gray-300 rounded-lg text-xs outline-none focus:ring-1 focus:ring-[#174E37]"
+                />
               </div>
 
               {/* Sort Order & Active Toggle */}
