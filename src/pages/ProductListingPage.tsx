@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { useSearchParams, useNavigate, Link } from 'react-router-dom';
 import { Star, SlidersHorizontal, ChevronDown, Search, X, ArrowUpDown } from 'lucide-react';
 import { api } from '../lib/api';
+import { ResponsiveImage } from '../components/ResponsiveImage';
 import { FilterBottomSheet } from '../components/FilterBottomSheet';
 
 interface ProductListingPageProps {
@@ -335,13 +336,17 @@ export const ProductListingPage: React.FC<ProductListingPageProps> = ({ onAddToC
             <div className="relative aspect-[7/2] w-full overflow-hidden bg-white">
               {banners.map((b, idx) => {
                 const content = (
-                  <img
+                  <ResponsiveImage
                     src={b.imageUrl}
+                    srcSet={b.srcSet}
+                    sizes="100vw"
                     alt={b.title}
+                    priority={idx === 0}
+                    width={1400}
+                    height={400}
                     className={`w-full h-full object-contain transition-opacity duration-700 absolute inset-0 ${
                       idx === activeBannerIdx ? 'opacity-100 z-10' : 'opacity-0 z-0 pointer-events-none'
                     }`}
-                    onError={(e) => { (e.target as HTMLImageElement).src = '/dummy-product.jpg'; }}
                   />
                 );
 
@@ -550,12 +555,14 @@ export const ProductListingPage: React.FC<ProductListingPageProps> = ({ onAddToC
                       {/* Product Image Link */}
                       <Link to={`/product/${product.slug}`} className="block relative">
                         <div className="w-full aspect-square bg-[#F7F9F6] rounded-md overflow-hidden mb-2 flex items-center justify-center p-2">
-                          <img
+                          <ResponsiveImage
                             src={product.primaryImage || '/dummy-product.jpg'}
+                            srcSet={product.primaryImageSrcSet}
+                            sizes="(max-width: 768px) 45vw, 300px"
                             alt={product.name}
+                            width={300}
+                            height={300}
                             className="w-full h-full object-contain mix-blend-multiply transition-transform duration-300 group-hover:scale-105"
-                            loading="lazy"
-                            onError={(e: React.SyntheticEvent<HTMLImageElement, Event>) => { (e.target as HTMLImageElement).src = '/dummy-product.jpg'; }}
                           />
                         </div>
 

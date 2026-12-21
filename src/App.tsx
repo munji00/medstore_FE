@@ -8,6 +8,7 @@ import { ProductListingPage } from './pages/ProductListingPage';
 
 import { api } from './lib/api';
 import { loadShiprocketAssets } from './lib/shiprocket';
+import { applyRouteTabMetadata } from './lib/seo';
 
 function lazyPage<T extends Record<string, React.ComponentType<any>>, K extends keyof T>(
   loader: () => Promise<T>,
@@ -39,6 +40,7 @@ const AdminRatingPage = lazyPage(() => import('./admin/AdminRatingPage'), 'Admin
 const AdminCouponsPage = lazyPage(() => import('./admin/AdminCouponsPage'), 'AdminCouponsPage');
 const AdminBannersPage = lazyPage(() => import('./admin/AdminBannersPage'), 'AdminBannersPage');
 const AdminCategoriesPage = lazyPage(() => import('./admin/AdminCategoriesPage'), 'AdminCategoriesPage');
+const AdminBrandsPage = lazyPage(() => import('./admin/AdminBrandsPage'), 'AdminBrandsPage');
 const AdminCombosPage = lazyPage(() => import('./admin/AdminCombosPage'), 'AdminCombosPage');
 const AdminReturnsPage = lazyPage(() => import('./admin/AdminReturnsPage'), 'AdminReturnsPage');
 const AdminMaintenancePage = lazyPage(() => import('./admin/AdminMaintenancePage'), 'AdminMaintenancePage');
@@ -51,6 +53,10 @@ const AppContent: React.FC = () => {
 
   const [cart, setCart] = useState<any>(null);
   const [isCartOpen, setIsCartOpen] = useState(false);
+
+  useEffect(() => {
+    applyRouteTabMetadata(location.pathname);
+  }, [location.pathname]);
 
   useEffect(() => {
     refreshCart();
@@ -187,6 +193,14 @@ const AppContent: React.FC = () => {
             element={
               <AdminLayout>
                 <AdminCategoriesPage />
+              </AdminLayout>
+            }
+          />
+          <Route
+            path="/admin/brands"
+            element={
+              <AdminLayout>
+                <AdminBrandsPage />
               </AdminLayout>
             }
           />

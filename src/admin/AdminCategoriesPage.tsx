@@ -20,6 +20,7 @@ import {
   X
 } from 'lucide-react';
 import { api } from '../lib/api';
+import { AdminImageUploader } from '../components/AdminImageUploader';
 
 interface CategoryItem {
   id: string;
@@ -554,54 +555,24 @@ export const AdminCategoriesPage: React.FC = () => {
                 />
               </div>
 
-              {/* Category Image */}
-              <div>
-                <label className="block font-bold text-gray-700 mb-1">Category Image / Thumbnail</label>
-                <input
-                  ref={fileInputRef}
-                  type="file"
-                  accept="image/*"
-                  className="hidden"
-                  onChange={handleImageFileChange}
+              {/* Category Image (Direct Cloudflare R2 Upload) */}
+              <div className="space-y-2">
+                <AdminImageUploader
+                  resourceType="CATEGORY"
+                  resourceId={editingCategory?.id || `cat_draft_${formData.slug || 'new'}`}
+                  value={formData.imageUrl}
+                  label="Category Image / Thumbnail"
+                  helperText="Optimized to WebP (300px, 600px) and stored directly in Cloudflare R2"
+                  onChange={(url) => setFormData((prev) => ({ ...prev, imageUrl: url }))}
+                  onRemove={() => setFormData((prev) => ({ ...prev, imageUrl: '' }))}
                 />
-
-                <div className="space-y-2">
-                  {formData.imageUrl && (
-                    <div className="relative w-24 h-24 bg-gray-100 rounded-lg overflow-hidden border border-gray-200">
-                      <img
-                        src={formData.imageUrl}
-                        alt="Preview"
-                        className="w-full h-full object-cover"
-                        onError={(e) => { (e.target as HTMLImageElement).src = '/dummy-product.jpg'; }}
-                      />
-                      <button
-                        type="button"
-                        onClick={() => setFormData({ ...formData, imageUrl: '' })}
-                        className="absolute top-1 right-1 bg-red-600 text-white rounded-full w-5 h-5 flex items-center justify-center text-[10px]"
-                      >
-                        ✕
-                      </button>
-                    </div>
-                  )}
-
-                  <div className="flex items-center gap-2">
-                    <button
-                      type="button"
-                      onClick={() => fileInputRef.current?.click()}
-                      className="bg-gray-100 hover:bg-gray-200 text-gray-700 font-bold py-2 px-3 rounded-lg flex items-center justify-center gap-1.5 transition-colors text-xs"
-                    >
-                      <Upload className="w-3.5 h-3.5" />
-                      <span>{formData.imageUrl ? 'Change Image' : 'Upload from Device'}</span>
-                    </button>
-                  </div>
-                  <input
-                    type="text"
-                    placeholder="Or paste image URL"
-                    value={formData.imageUrl.startsWith('data:image/') ? '' : formData.imageUrl}
-                    onChange={(e) => setFormData({ ...formData, imageUrl: e.target.value })}
-                    className="w-full border border-gray-200 rounded-lg p-2 text-xs placeholder-gray-400"
-                  />
-                </div>
+                <input
+                  type="text"
+                  placeholder="Or paste image URL"
+                  value={formData.imageUrl.startsWith('data:image/') ? '' : formData.imageUrl}
+                  onChange={(e) => setFormData({ ...formData, imageUrl: e.target.value })}
+                  className="w-full border border-gray-200 rounded-lg p-2 text-xs placeholder-gray-400"
+                />
               </div>
 
               {/* Display Order & Active Status */}
