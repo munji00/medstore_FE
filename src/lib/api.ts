@@ -255,6 +255,11 @@ export const api = {
       method: 'POST',
       body: JSON.stringify({ productId, quantity, comboId })
     }),
+  updateCartItem: (productId: string, quantity: number, comboId?: string) =>
+    request<{ success: boolean; data: any }>(`/cart/items/${productId}`, {
+      method: 'PATCH',
+      body: JSON.stringify({ quantity, comboId })
+    }),
   removeFromCart: (productId: string, comboId?: string) =>
     request<{ success: boolean; data: any }>(`/cart/items/${productId}${comboId ? `?comboId=${comboId}` : ''}`, {
       method: 'DELETE'

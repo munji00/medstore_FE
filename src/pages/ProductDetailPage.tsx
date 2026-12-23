@@ -1,14 +1,12 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useParams, useNavigate, Link } from 'react-router-dom';
 import {
   Star,
   ShieldCheck,
-  Truck,
   RefreshCw,
   ChevronDown,
   ChevronUp,
   ChevronRight,
-  ChevronLeft,
   Plus,
   Check,
   Leaf,
@@ -44,6 +42,13 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({ onAddToCar
   const [similarProducts, setSimilarProducts] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [selectedImageIndex, setSelectedImageIndex] = useState(0);
+  const [dragOffsetPx, setDragOffsetPx] = useState(0);
+  const [isSwiping, setIsSwiping] = useState(false);
+  const touchStartRef = useRef<{ x: number; y: number; lockedAxis: 'x' | 'y' | null }>({
+    x: 0,
+    y: 0,
+    lockedAxis: null
+  });
   const [quantity, setQuantity] = useState(1);
   const [selectedComboId, setSelectedComboId] = useState<string | null>(null);
 
@@ -55,15 +60,6 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({ onAddToCar
     composition: false,
     sideEffects: false
   });
-
-  // Delivery estimation
-  const [pincode, setPincode] = useState('560001');
-  const [pincodeResult, setPincodeResult] = useState<any>({
-    serviceable: true,
-    expectedDeliveryDate: '2-4 Business Days',
-    codAvailable: true
-  });
-  const [isCheckingPincode, setIsCheckingPincode] = useState(false);
 
   // Combos & Frequently Bought Together state
   const [comboIncluded, setComboIncluded] = useState<Record<string, boolean>>({
@@ -156,22 +152,6 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({ onAddToCar
     }
   };
 
-  const handleCheckDelivery = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!product || pincode.length !== 6) return;
-    setIsCheckingPincode(true);
-    try {
-      const res = await api.checkDelivery(product.id, pincode);
-      if (res.success) {
-        setPincodeResult(res.data);
-      }
-    } catch (err: any) {
-      alert(err.message || 'Error checking pincode');
-    } finally {
-      setIsCheckingPincode(false);
-    }
-  };
-
   const toggleAccordion = (key: string) => {
     setOpenAccordions(prev => ({ ...prev, [key]: !prev[key] }));
   };
@@ -259,7 +239,7 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({ onAddToCar
         </p>
         <button
           onClick={() => navigate('/')}
-          className="mt-5 px-5 py-2.5 bg-[#174E37] text-white rounded-lg font-bold text-xs shadow hover:bg-[#123E2C] transition-colors"
+          className="mt-5 px-5 py-2.5 bg-[#174E37] text-white rounded-lg font-semibold text-xs shadow hover:bg-[#123E2C] transition-colors"
         >
           Explore All Formulations
         </button>
@@ -289,7 +269,7 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({ onAddToCar
     allImages.push('/dummy-product.jpg');
   }
 
-  const currentImage = allImages[selectedImageIndex] || allImages[0] || '/dummy-product.jpg';
+  const activeImageIndex = Math.min(selectedImageIndex, allImages.length - 1);
   const isOutOfStock = product.stock === 0;
 
   // Price calculations based on selected combo or starter single pack
@@ -351,7 +331,7 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({ onAddToCar
   const totalReviewsCount = product.reviewCount ?? reviews.length ?? 0;
 
   return (
-    <div className="max-w-7xl mx-auto px-3 md:px-8 py-4 md:py-6 pb-28 md:pb-16 bg-[#FAF9F6]">
+    <div className="max-w-7xl mx-auto px-3 md:px-8 py-4 md:py-6 pb-28 md:pb-16 bg-white">
       {/* 1. Breadcrumbs */}
       {/* <nav className="text-xs text-gray-500 mb-4 md:mb-6 flex items-center gap-1.5 flex-wrap">
         <Link to="/" className="hover:text-gray-900 transition-colors">Home</Link>
@@ -367,10 +347,59 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({ onAddToCar
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-2 items-start mb-10 md:mb-14">
         {/* Left Column: Primary & Secondary Image Gallery */}
         <div className="lg:col-span-6 space-y-1.5">
-          {/* Main Display Box with Aspect Ratio and Zoom Feel */}
-          <div className="relative aspect-square w-full bg-white rounded-2xl border border-gray-200/80 shadow-2xs overflow-hidden flex items-center justify-center p-6 group">
+          {/* Main Display Box with Touch-Slidable Gallery */}
+          <div
+            onTouchStart={(e) => {
+              if (allImages.length <= 1 || e.touches.length !== 1) return;
+              touchStartRef.current = {
+                x: e.touches[0].clientX,
+                y: e.touches[0].clientY,
+                lockedAxis: null
+              };
+              setIsSwiping(true);
+            }}
+            onTouchMove={(e) => {
+              if (!isSwiping || allImages.length <= 1 || e.touches.length !== 1) return;
+              const dx = e.touches[0].clientX - touchStartRef.current.x;
+              const dy = e.touches[0].clientY - touchStartRef.current.y;
+
+              if (!touchStartRef.current.lockedAxis) {
+                if (Math.abs(dx) < 6 && Math.abs(dy) < 6) return;
+                touchStartRef.current.lockedAxis = Math.abs(dx) >= Math.abs(dy) ? 'x' : 'y';
+              }
+
+              if (touchStartRef.current.lockedAxis === 'y') {
+                setDragOffsetPx(0);
+                return;
+              }
+
+              const atStartEdge = selectedImageIndex === 0 && dx > 0;
+              const atEndEdge = selectedImageIndex === allImages.length - 1 && dx < 0;
+              setDragOffsetPx(atStartEdge || atEndEdge ? dx * 0.25 : dx);
+            }}
+            onTouchEnd={() => {
+              if (!isSwiping) return;
+              const threshold = 45;
+              if (touchStartRef.current.lockedAxis === 'x') {
+                if (dragOffsetPx < -threshold && selectedImageIndex < allImages.length - 1) {
+                  setSelectedImageIndex((prev) => prev + 1);
+                } else if (dragOffsetPx > threshold && selectedImageIndex > 0) {
+                  setSelectedImageIndex((prev) => prev - 1);
+                }
+              }
+              touchStartRef.current.lockedAxis = null;
+              setIsSwiping(false);
+              setDragOffsetPx(0);
+            }}
+            onTouchCancel={() => {
+              touchStartRef.current.lockedAxis = null;
+              setIsSwiping(false);
+              setDragOffsetPx(0);
+            }}
+            className="relative aspect-square w-full bg-white rounded-2xl border border-gray-200/80 shadow-2xs overflow-hidden group touch-pan-y select-none"
+          >
             {/* Overlay Badges */}
-            <div className="absolute top-3 left-3 z-10 flex flex-col gap-1.5 items-start">
+            <div className="absolute top-1 left-1 z-10 flex flex-col gap-1.5 items-start">
               <span className="bg-[#174E37] text-white text-[10px] font-bold px-2.5 py-1 rounded-full uppercase tracking-wider flex items-center gap-1 shadow-xs">
                 <Leaf className="w-3 h-3 text-emerald-300" />
                 <span>100% Ayurvedic</span>
@@ -393,49 +422,61 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({ onAddToCar
               </div>
             )}
 
-            {/* Main Interactive Product Image */}
-            <ResponsiveImage
-              src={currentImage}
-              srcSet={
-                selectedCombo && selectedCombo.image === currentImage
-                  ? selectedCombo.srcSet
-                  : product.imageVariants?.find((g: any) => g.publicUrl === currentImage)?.srcSet ||
-                    (currentImage === product.primaryImage ? product.primaryImageSrcSet : undefined)
-              }
-              sizes="(max-width: 1024px) 92vw, 600px"
-              alt={product.name}
-              priority
-              width={600}
-              height={600}
-              className="max-h-full max-w-full object-contain mix-blend-multiply transition-transform duration-300 group-hover:scale-105"
-            />
+            {/* Touch-Slidable Product Image Track */}
+            <div
+              className={`flex h-full w-full ${
+                isSwiping ? '' : 'transition-transform duration-300 ease-out'
+              }`}
+              style={{
+                transform: `translate3d(calc(-${activeImageIndex * 100}% + ${dragOffsetPx}px), 0, 0)`
+              }}
+            >
+              {allImages.map((imgUrl, idx) => (
+                <div
+                  key={`${imgUrl}-${idx}`}
+                  className="w-full h-full flex-shrink-0 flex items-center justify-center p-6"
+                >
+                  <ResponsiveImage
+                    src={imgUrl}
+                    srcSet={
+                      selectedCombo && selectedCombo.image === imgUrl
+                        ? selectedCombo.srcSet
+                        : product.imageVariants?.find((g: any) => g.publicUrl === imgUrl)?.srcSet ||
+                          (imgUrl === product.primaryImage ? product.primaryImageSrcSet : undefined)
+                    }
+                    sizes="(max-width: 1024px) 92vw, 600px"
+                    alt={`${product.name} view ${idx + 1}`}
+                    priority={idx === 0}
+                    width={600}
+                    height={600}
+                    className="max-h-full max-w-full object-contain mix-blend-multiply transition-transform duration-300 md:group-hover:scale-105 pointer-events-none"
+                  />
+                </div>
+              ))}
+            </div>
 
-            {/* Mobile Arrow Controls */}
-            {allImages.length > 1 && (
-              <>
-                <button
-                  type="button"
-                  onClick={() => setSelectedImageIndex(prev => (prev > 0 ? prev - 1 : allImages.length - 1))}
-                  className="md:hidden absolute left-2.5 top-1/2 -translate-y-1/2 z-20 w-8 h-8 rounded-full bg-white/90 shadow text-gray-800 flex items-center justify-center"
-                  aria-label="Previous image"
-                >
-                  <ChevronLeft className="w-5 h-5" />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setSelectedImageIndex(prev => (prev < allImages.length - 1 ? prev + 1 : 0))}
-                  className="md:hidden absolute right-2.5 top-1/2 -translate-y-1/2 z-20 w-8 h-8 rounded-full bg-white/90 shadow text-gray-800 flex items-center justify-center"
-                  aria-label="Next image"
-                >
-                  <ChevronRight className="w-5 h-5" />
-                </button>
-              </>
+            {/* Left Bottom Rating Pill (Myntra/Flipkart style, shown only when reviews exist) */}
+            {totalReviewsCount > 0 && (
+              <button
+                type="button"
+                onClick={() => {
+                  document.getElementById('reviews-section')?.scrollIntoView({ behavior: 'smooth' });
+                }}
+                className="absolute bottom-3 left-3 z-10 inline-flex items-center gap-1 bg-white/95 backdrop-blur-xs border border-gray-200/90 shadow-xs px-2 py-0.5 rounded-md text-xs font-semibold text-gray-900 hover:bg-white transition-colors"
+                aria-label={`Rated ${Number(averageRating).toFixed(1)} out of 5 based on ${totalReviewsCount} reviews`}
+              >
+                <span>{Number(averageRating).toFixed(1)}</span>
+                <Star className="w-3.5 h-3.5 fill-[#174E37] text-[#174E37]" />
+                <span className="text-gray-600">({totalReviewsCount})</span>
+              </button>
             )}
 
             {/* Mobile Slide Indicator Pill */}
-            <div className="md:hidden absolute bottom-3 right-3 bg-black/60 backdrop-blur-xs text-white text-[11px] font-semibold px-2.5 py-0.5 rounded-full z-10">
-              {selectedImageIndex + 1} / {allImages.length}
-            </div>
+            {allImages.length > 1 && (
+              <div className="md:hidden absolute bottom-3 right-3 bg-black/60 backdrop-blur-xs text-white text-[11px] font-semibold px-2.5 py-0.5 rounded-full z-10">
+                {activeImageIndex + 1} / {allImages.length}
+              </div>
+            )}
           </div>
 
           {/* Secondary & Gallery Thumbnails Strip */}
@@ -447,7 +488,7 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({ onAddToCar
                   type="button"
                   onClick={() => setSelectedImageIndex(idx)}
                   className={`aspect-square rounded-sm border p-1 bg-white overflow-hidden transition-all flex items-center justify-center ${
-                    selectedImageIndex === idx
+                    activeImageIndex === idx
                       ? 'border-gray-400 shadow-xs'
                       : 'border-gray-200 hover:border-gray-300 opacity-50 hover:opacity-100'
                   }`}
@@ -472,7 +513,7 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({ onAddToCar
         </div>
 
         {/* Right Column: Product Buy Box & Formulation Specs */}
-        <div className="lg:col-span-6 space-y-4 md:space-y-5 bg-white p-3 md:p-8 rounded-2xl border border-gray-200/80 shadow-2xs">
+        <div className="lg:col-span-6 space-y-4 md:space-y-5 bg-white md:p-8">
           {/* Brand & Pack Header */}
           <div>
             {/* <div className="flex items-center gap-2 text-xs text-[#174E37] font-bold uppercase tracking-wider mb-1">
@@ -484,41 +525,12 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({ onAddToCar
             <h1 className="text-2xl md:text-3xl font-black text-gray-900 tracking-tight leading-snug">
               {product.name}
             </h1>
-            {product.shortBenefit && (
-              <p className="text-sm md:text-sm text-gray-600 mt-1.5 font-medium leading-relaxed">
-                {product.shortBenefit}
+            {(product.description || product.shortBenefit) && (
+              <p className="text-sm text-gray-600 mt-1.5 leading-relaxed line-clamp-3">
+                {product.description || product.shortBenefit}
               </p>
             )}
           </div>
-
-          {/* Rating Summary Bar: show only when reviews are available */}
-          {totalReviewsCount > 0 && (
-            <div className="flex items-center gap-3 text-xs md:text-sm text-gray-600 pb-3 border-b border-gray-100">
-              <div className="flex items-center text-amber-500 bg-amber-50 px-2 py-0.5 rounded border border-amber-200/80">
-                <span className="font-extrabold text-gray-900 mr-1">{averageRating}</span>
-                <div className="flex items-center">
-                  {[...Array(5)].map((_, i) => (
-                    <Star
-                      key={i}
-                      className={`w-3.5 h-3.5 ${
-                        i < Math.floor(averageRating) ? 'fill-amber-400 text-amber-400' : 'text-gray-300'
-                      }`}
-                    />
-                  ))}
-                </div>
-              </div>
-              <a
-                href="#reviews-section"
-                className="text-[#174E37] font-semibold hover:underline"
-                onClick={(e) => {
-                  e.preventDefault();
-                  document.getElementById('reviews-section')?.scrollIntoView({ behavior: 'smooth' });
-                }}
-              >
-                {totalReviewsCount} Verified Reviews
-              </a>
-            </div>
-          )}
 
           {/* Price, Savings & Taxes */}
           <div className="space-y-1">
@@ -549,6 +561,37 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({ onAddToCar
               )}
             </div>
           </div>
+
+          {/* Key Benefits (Up to 3 points from Admin) */}
+          {(() => {
+            const keyBenefitsList: string[] = (
+              Array.isArray(product.keyBenefits)
+                ? product.keyBenefits
+                : typeof product.keyBenefits === 'string'
+                  ? product.keyBenefits.split(',')
+                  : []
+            )
+              .map((b: string) => (typeof b === 'string' ? b.trim() : ''))
+              .filter(Boolean)
+              .slice(0, 3);
+
+            if (keyBenefitsList.length === 0) return null;
+            return (
+              <div className="space-y-2 pt-1">
+                <h4 className="text-xs font-semibold text-gray-800 uppercase tracking-wide">
+                  Key Benefits
+                </h4>
+                <ul className="space-y-1.5">
+                  {keyBenefitsList.map((benefit, idx) => (
+                    <li key={idx} className="flex items-start gap-2 text-xs sm:text-sm text-gray-700">
+                      <CheckCircle2 className="w-4 h-4 text-[#174E37] shrink-0 mt-0.5" />
+                      <span>{benefit}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            );
+          })()}
 
           {/* Pack / Bundle Selection Cards (Focus #2) */}
           {hasCombos && (
@@ -700,7 +743,7 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({ onAddToCar
                 type="button"
                 onClick={handleAddToCart}
                 disabled={isOutOfStock}
-                className={`py-3.5 px-4 rounded-xl font-black text-xs md:text-sm shadow-xs transition-all flex items-center justify-center gap-2 ${
+                className={`py-3 px-3 rounded-xl font-bold text-sm md:text-sm shadow-xs transition-all flex items-center justify-center gap-2 ${
                   isOutOfStock
                     ? 'bg-gray-100 text-gray-400 cursor-not-allowed border border-gray-200'
                     : 'bg-amber-300 hover:bg-amber-500 text-gray-950 border border-amber-400 active:scale-[0.99] shadow-xs'
@@ -713,7 +756,7 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({ onAddToCar
                 type="button"
                 onClick={handleBuyNow}
                 disabled={isOutOfStock}
-                className={`py-3.5 px-4 rounded-xl font-bold text-xs md:text-sm shadow-md transition-all flex items-center justify-center gap-2 ${
+                className={`py-3 px-3 rounded-xl font-bold text-sm md:text-sm shadow-md transition-all flex items-center justify-center gap-2 ${
                   isOutOfStock
                     ? 'bg-gray-300 text-gray-500 cursor-not-allowed'
                     : 'bg-[#174E37] hover:bg-[#123E2C] text-white active:scale-[0.99]'
@@ -727,28 +770,28 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({ onAddToCar
 
           {/* Quality & Trust Badges Strip (Matching Reference Image) */}
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-3 border-t border-gray-100">
-            <div className="flex items-center gap-2 p-2 rounded-lg bg-[#FAF9F6] border border-gray-100 text-left">
+            <div className="flex items-center gap-2 p-2 rounded-lg bg-emerald-50/70 border border-emerald-100/80 text-center">
               <Leaf className="w-4 h-4 text-[#174E37] flex-shrink-0" />
               <div className="text-[10px] leading-tight">
                 <span className="font-bold text-gray-900 block">100% Herbal</span>
                 <span className="text-gray-500">Pure Extracts</span>
               </div>
             </div>
-            <div className="flex items-center gap-2 p-2 rounded-lg bg-[#FAF9F6] border border-gray-100 text-left">
+            <div className="flex items-center gap-2 p-2 rounded-lg bg-emerald-50/70 border border-emerald-100/80 text-left">
               <Award className="w-4 h-4 text-[#174E37] flex-shrink-0" />
               <div className="text-[10px] leading-tight">
                 <span className="font-bold text-gray-900 block">GMP Certified</span>
                 <span className="text-gray-500">Quality Tested</span>
               </div>
             </div>
-            <div className="flex items-center gap-2 p-2 rounded-lg bg-[#FAF9F6] border border-gray-100 text-left">
-              <Truck className="w-4 h-4 text-[#174E37] flex-shrink-0" />
+            <div className="flex items-center gap-2 p-2 rounded-lg bg-emerald-50/70 border border-emerald-100/80 text-left">
+              <CheckCircle2 className="w-4 h-4 text-[#174E37] flex-shrink-0" />
               <div className="text-[10px] leading-tight">
-                <span className="font-bold text-gray-900 block">Free Shipping</span>
-                <span className="text-gray-500">Prepaid Orders</span>
+                <span className="font-bold text-gray-900 block">fssai Certified</span>
+                <span className="text-gray-500">Safety Approved</span>
               </div>
             </div>
-            <div className="flex items-center gap-2 p-2 rounded-lg bg-[#FAF9F6] border border-gray-100 text-left">
+            <div className="flex items-center gap-2 p-2 rounded-lg bg-emerald-50/70 border border-emerald-100/80 text-left">
               <ShieldCheck className="w-4 h-4 text-[#174E37] flex-shrink-0" />
               <div className="text-[10px] leading-tight">
                 <span className="font-bold text-gray-900 block">COD Available</span>
@@ -779,42 +822,223 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({ onAddToCar
               Ask Vaidya
             </a>
           </div> */}
+          {/* 5. Accordion Specifications & Details */}
+      <section className="mb-12 space-y-2">
+        <h2 className="text-base md:text-lg font-black text-gray-900 tracking-tight mb-3">
+          Detailed Specifications & Usage Guide
+        </h2>
 
-          {/* Delivery & Pincode Checker Card */}
-          <div className="bg-[#FAF9F6] border border-gray-200 rounded-xl p-3.5 space-y-2.5">
-            <div className="flex items-center gap-2 text-xs font-bold text-gray-800">
-              <Truck className="w-4 h-4 text-[#174E37]" />
-              <span>Check Delivery Pincode & Availability</span>
+        {/* 1. Description */}
+        <div className="border border-gray-200/90 rounded-xl bg-white overflow-hidden shadow-2xs">
+          <button
+            type="button"
+            onClick={() => toggleAccordion('description')}
+            className="w-full p-4 flex items-center justify-between text-left font-bold text-xs md:text-sm text-gray-900 hover:bg-gray-50 transition-colors"
+          >
+            <span className="flex items-center gap-2">
+              <Leaf className="w-4 h-4 text-[#174E37]" />
+              <span>About this Ayurvedic Formulation</span>
+            </span>
+            {openAccordions.description ? <ChevronUp className="w-4 h-4 text-gray-500" /> : <ChevronDown className="w-4 h-4 text-gray-500" />}
+          </button>
+          {openAccordions.description && (
+            <div className="px-5 pb-5 text-xs md:text-sm text-gray-700 leading-relaxed border-t border-gray-100">
+              {product.description || 'Advanced standardized herbal supplement designed for natural health and bodily balance.'}
             </div>
-            <form onSubmit={handleCheckDelivery} className="flex gap-2">
-              <input
-                type="text"
-                maxLength={6}
-                value={pincode}
-                onChange={(e) => setPincode(e.target.value.replace(/\D/g, ''))}
-                placeholder="Enter 6-digit Pincode"
-                className="w-full bg-white border border-gray-300 rounded-lg px-3 py-2 text-xs font-semibold focus:ring-1 focus:ring-[#174E37] outline-none"
-              />
-              <button
-                type="submit"
-                disabled={pincode.length !== 6 || isCheckingPincode}
-                className="px-4 py-2 bg-[#174E37] hover:bg-[#123E2C] text-white font-bold text-xs rounded-lg transition-colors disabled:opacity-50"
-              >
-                {isCheckingPincode ? 'Checking...' : 'Check'}
-              </button>
-            </form>
+          )}
+        </div>
 
-            {pincodeResult && (
-              <div className="text-[11px] text-gray-700 space-y-1 pt-1.5 border-t border-gray-200/80">
-                <div className="flex items-center gap-1.5 text-emerald-800 font-bold">
-                  <ShieldCheck className="w-3.5 h-3.5 text-emerald-600" />
-                  <span>Delivery to {pincode}: Expected in {pincodeResult.expectedDeliveryDate}</span>
+        {/* 2. Uses and Benefits */}
+        <div className="border border-gray-200/90 rounded-xl bg-white overflow-hidden shadow-2xs">
+          <button
+            type="button"
+            onClick={() => toggleAccordion('uses')}
+            className="w-full p-4 flex items-center justify-between text-left font-bold text-xs md:text-sm text-gray-900 hover:bg-gray-50 transition-colors"
+          >
+            <span className="flex items-center gap-2">
+              <Sparkles className="w-4 h-4 text-[#174E37]" />
+              <span>Targeted Uses & Therapeutic Benefits</span>
+            </span>
+            {openAccordions.uses ? <ChevronUp className="w-4 h-4 text-gray-500" /> : <ChevronDown className="w-4 h-4 text-gray-500" />}
+          </button>
+          {openAccordions.uses && (
+            <div className="px-5 pb-5 text-xs md:text-sm text-gray-700 leading-relaxed border-t border-gray-100">
+              <ul className="list-disc pl-5 space-y-1.5">
+                {(product.uses && Array.isArray(product.uses) && product.uses.length > 0
+                  ? product.uses
+                  : [product.shortBenefit || 'Supports immune balance and systemic vitality.']
+                ).map((u: string, idx: number) => (
+                  <li key={idx}>{u}</li>
+                ))}
+              </ul>
+            </div>
+          )}
+        </div>
+
+        {/* 3. Directions and Dosage */}
+        <div className="border border-gray-200/90 rounded-xl bg-white overflow-hidden shadow-2xs">
+          <button
+            type="button"
+            onClick={() => toggleAccordion('directions')}
+            className="w-full p-4 flex items-center justify-between text-left font-bold text-xs md:text-sm text-gray-900 hover:bg-gray-50 transition-colors"
+          >
+            <span className="flex items-center gap-2">
+              <Stethoscope className="w-4 h-4 text-[#174E37]" />
+              <span>Directions for Consumption & Daily Dosage</span>
+            </span>
+            {openAccordions.directions ? <ChevronUp className="w-4 h-4 text-gray-500" /> : <ChevronDown className="w-4 h-4 text-gray-500" />}
+          </button>
+          {openAccordions.directions && (
+            <div className="px-5 pb-5 text-xs md:text-sm text-gray-700 leading-relaxed border-t border-gray-100">
+              <p>{product.directions || 'Take 1 to 2 units daily with warm water 30 minutes before meals, or as directed by an Ayurvedic physician.'}</p>
+            </div>
+          )}
+        </div>
+
+        {/* 4. Composition & Actives */}
+        <div className="border border-gray-200/90 rounded-xl bg-white overflow-hidden shadow-2xs">
+          <button
+            type="button"
+            onClick={() => toggleAccordion('composition')}
+            className="w-full p-4 flex items-center justify-between text-left font-bold text-xs md:text-sm text-gray-900 hover:bg-gray-50 transition-colors"
+          >
+            <span className="flex items-center gap-2">
+              <Award className="w-4 h-4 text-[#174E37]" />
+              <span>Composition & Ingredients</span>
+            </span>
+            {openAccordions.composition ? <ChevronUp className="w-4 h-4 text-gray-500" /> : <ChevronDown className="w-4 h-4 text-gray-500" />}
+          </button>
+          {openAccordions.composition && (
+            <div className="px-5 pb-5 text-xs md:text-sm text-gray-700 leading-relaxed border-t border-gray-100">
+              <p>{product.composition || '100% pure standardized herbal extract composition. Vegetarian formulation.'}</p>
+            </div>
+          )}
+        </div>
+
+        {/* 5. Side Effects & Warnings */}
+        <div className="border border-gray-200/90 rounded-xl bg-white overflow-hidden shadow-2xs">
+          <button
+            type="button"
+            onClick={() => toggleAccordion('sideEffects')}
+            className="w-full p-4 flex items-center justify-between text-left font-bold text-xs md:text-sm text-gray-900 hover:bg-gray-50 transition-colors"
+          >
+            <span className="flex items-center gap-2">
+              <ShieldCheck className="w-4 h-4 text-[#174E37]" />
+              <span>Safety Instructions & Storage</span>
+            </span>
+            {openAccordions.sideEffects ? <ChevronUp className="w-4 h-4 text-gray-500" /> : <ChevronDown className="w-4 h-4 text-gray-500" />}
+          </button>
+          {openAccordions.sideEffects && (
+            <div className="px-5 pb-5 pt-1 text-xs md:text-sm text-gray-700 leading-relaxed border-t border-gray-100 space-y-2">
+              <p><strong>Side Effects:</strong> {product.sideEffects || 'Pure herbal preparation with no known adverse side effects when consumed in recommended dosage.'}</p>
+              <p><strong>Warnings:</strong> {product.warnings || 'If pregnant, nursing, or undergoing specific clinical medication, consult a healthcare professional before use.'}</p>
+              <p><strong>Storage:</strong> Store in a cool, dry place away from direct sunlight. Keep bottle tightly closed.</p>
+            </div>
+          )}
+        </div>
+      </section>
+
+          {/* Call to Order Card */}
+          <div className="bg-white border border-gray-200 rounded-2xl p-4 sm:p-5 space-y-4 shadow-2xs">
+            <div className="text-center sm:text-left">
+              <h3 className="text-base sm:text-lg font-bold text-gray-900 tracking-tight">
+                Order Easily Over a Phone Call
+              </h3>
+              <p className="text-xs sm:text-sm text-gray-600 mt-0.5">
+                Our Ayurvedic wellness team assists you daily (10 AM – 7 PM)
+              </p>
+            </div>
+
+            {/* Horizontally Centered 3-Step Flow */}
+            <div className="relative max-w-md mx-auto py-1">
+              {/* Centered dashed connector + chevron badges behind step icons */}
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute top-8 sm:top-9 left-[16.666%] right-[16.666%] flex items-center"
+              >
+                <div className="w-full border-t-2 border-dashed border-[#174E37]/40" />
+                <span className="absolute left-1/4 -translate-x-1/2 w-5 h-5 rounded-full bg-[#174E37] text-white flex items-center justify-center shadow-2xs">
+                  <ChevronRight className="w-3.5 h-3.5" />
+                </span>
+                <span className="absolute left-3/4 -translate-x-1/2 w-5 h-5 rounded-full bg-[#174E37] text-white flex items-center justify-center shadow-2xs">
+                  <ChevronRight className="w-3.5 h-3.5" />
+                </span>
+              </div>
+
+              <div className="grid grid-cols-3 gap-2 items-start relative z-10">
+                {/* Step 1: Quick Call */}
+                <div className="flex flex-col items-center text-center">
+                  <div className="relative w-16 h-16 sm:w-18 sm:h-18 rounded-full bg-gradient-to-br from-emerald-50 via-white to-amber-50 border-2 border-[#174E37]/25 flex items-center justify-center shadow-xs">
+                    <svg className="w-10 h-10 sm:w-11 sm:h-11" viewBox="0 0 64 64" fill="none">
+                      <circle cx="32" cy="32" r="28" fill="#ECFDF5" />
+                      <path d="M13 53c0-9 7.2-15 16-15s16 6 16 15" fill="#174E37" />
+                      <path d="M24 38l5 6 5-6" fill="#FDE68A" />
+                      <circle cx="29" cy="24" r="9" fill="#F5CBA7" />
+                      <path d="M20 22c0-5.5 4.2-9.5 9.5-9.5 4.8 0 8.5 3.3 8.8 8.2-2.2-1.8-4.8-2.4-8.8-2.2-3.8.2-6.8 1.5-9.5 3.5Z" fill="#1F2937" />
+                      <path d="M26 27c1.5 1.5 4.5 1.5 6 0" stroke="#7C2D12" strokeWidth="1.7" strokeLinecap="round" />
+                      <rect x="36.5" y="19" width="9" height="16" rx="2.5" fill="#111827" stroke="#FBBF24" strokeWidth="1.5" />
+                      <rect x="38.5" y="21.5" width="5" height="9.5" rx="1" fill="#FDE68A" />
+                      <path d="M48.5 21a7 7 0 0 1 0 10" stroke="#174E37" strokeWidth="2" strokeLinecap="round" />
+                      <path d="M52 18a11 11 0 0 1 0 16" stroke="#F59E0B" strokeWidth="2" strokeLinecap="round" />
+                    </svg>
+                    <span className="absolute -top-1 -right-1 w-5 h-5 rounded-full bg-amber-300 text-gray-950 text-[10px] font-semibold flex items-center justify-center border border-white shadow-2xs">
+                      1
+                    </span>
+                  </div>
+                  <span className="mt-2 text-xs sm:text-sm text-gray-800 font-medium leading-tight">Quick Call</span>
                 </div>
-                <div className="text-gray-500">
-                  Cash on Delivery (COD) is {pincodeResult.codAvailable ? 'available' : 'unavailable'} for this location.
+
+                {/* Step 2: Order Confirmed */}
+                <div className="flex flex-col items-center text-center">
+                  <div className="relative w-16 h-16 sm:w-18 sm:h-18 rounded-full bg-gradient-to-br from-emerald-50 via-white to-amber-50 border-2 border-[#174E37]/25 flex items-center justify-center shadow-xs">
+                    <svg className="w-10 h-10 sm:w-11 sm:h-11" viewBox="0 0 64 64" fill="none">
+                      <circle cx="32" cy="32" r="28" fill="#ECFDF5" />
+                      <path d="M15 53c0-8.5 7.5-14.5 17-14.5s17 6 17 14.5" fill="#1E6B4B" />
+                      <rect x="23" y="38" width="18" height="15" rx="2.5" fill="#FFFFFF" stroke="#174E37" strokeWidth="1.6" />
+                      <path d="M27.5 45.5l2.8 2.8 5.5-5.5" stroke="#174E37" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
+                      <circle cx="32" cy="24.5" r="8.5" fill="#F5CBA7" />
+                      <path d="M23.5 23c0-5 3.8-9 8.5-9s8.5 4 8.5 9c-2-1.8-5-2.5-8.5-2.5s-6.5.7-8.5 2.5Z" fill="#1F2937" />
+                      <path d="M22 25v-2a10 10 0 0 1 20 0v2" stroke="#111827" strokeWidth="2.2" strokeLinecap="round" />
+                      <rect x="19.5" y="23" width="4" height="7" rx="2" fill="#FBBF24" stroke="#111827" strokeWidth="1.2" />
+                      <rect x="40.5" y="23" width="4" height="7" rx="2" fill="#FBBF24" stroke="#111827" strokeWidth="1.2" />
+                      <path d="M42 29.5c0 3-2.5 4.2-6.5 4.2" stroke="#111827" strokeWidth="1.6" strokeLinecap="round" />
+                    </svg>
+                    <span className="absolute -top-1 -right-1 w-5 h-5 rounded-full bg-amber-300 text-gray-950 text-[10px] font-semibold flex items-center justify-center border border-white shadow-2xs">
+                      2
+                    </span>
+                  </div>
+                  <span className="mt-2 text-xs sm:text-sm text-gray-800 font-medium leading-tight">Confirm Items</span>
+                </div>
+
+                {/* Step 3: Doorstep Delivery */}
+                <div className="flex flex-col items-center text-center">
+                  <div className="relative w-16 h-16 sm:w-18 sm:h-18 rounded-full bg-gradient-to-br from-emerald-50 via-white to-amber-50 border-2 border-[#174E37]/25 flex items-center justify-center shadow-xs">
+                    <svg className="w-10 h-10 sm:w-11 sm:h-11" viewBox="0 0 64 64" fill="none">
+                      <circle cx="32" cy="32" r="28" fill="#ECFDF5" />
+                      <path d="M11 26h7M9 32h6M12 38h5" stroke="#174E37" strokeWidth="2" strokeLinecap="round" opacity="0.55" />
+                      <rect x="19" y="21" width="26" height="24" rx="3.5" fill="#D99B52" stroke="#92400E" strokeWidth="1.6" />
+                      <path d="M19 29h26" stroke="#92400E" strokeWidth="1.5" />
+                      <rect x="29" y="21" width="6" height="10" fill="#FDE68A" />
+                      <path d="M27 38c3-4 8-4 10-1-2 3-7 4-10 1Z" fill="#174E37" />
+                      <circle cx="45" cy="44" r="8" fill="#174E37" stroke="#FFFFFF" strokeWidth="2" />
+                      <path d="M41.5 44l2.3 2.3 4.4-4.5" stroke="#FDE68A" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+                    </svg>
+                    <span className="absolute -top-1 -right-1 w-5 h-5 rounded-full bg-amber-300 text-gray-950 text-[10px] font-semibold flex items-center justify-center border border-white shadow-2xs">
+                      3
+                    </span>
+                  </div>
+                  <span className="mt-2 text-xs sm:text-sm text-gray-800 font-medium leading-tight">Fast Delivery</span>
                 </div>
               </div>
-            )}
+            </div>
+
+            <a
+              href={`tel:${(import.meta.env.VITE_SUPPORT_PHONE || '18001035572').replace(/[^+\d]/g, '')}`}
+              className="w-full py-3 px-4 rounded-xl bg-[#174E37] hover:bg-[#123E2C] text-white font-semibold text-sm flex items-center justify-center gap-2 transition-colors shadow-xs"
+            >
+              <Phone className="w-4 h-4" />
+              <span>Call to Place Order</span>
+            </a>
           </div>
         </div>
       </div>
@@ -823,19 +1047,6 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({ onAddToCar
 
       {/* 4. Images of Product at Bottom (Focus #3: A+ Marketing & Story Content) */}
       <section className="mb-12 space-y-6">
-        <div className="text-center max-w-2xl mx-auto space-y-1">
-          <span className="text-xs font-bold text-[#174E37] uppercase tracking-wider flex items-center justify-center gap-1">
-            <Leaf className="w-3.5 h-3.5" />
-            <span>Formulation Deep-Dive</span>
-          </span>
-          <h2 className="text-xl md:text-2xl font-black text-gray-900 tracking-tight">
-            Product Story & Herbology Insights
-          </h2>
-          <p className="text-xs text-gray-500">
-            Discover the clinical evidence, botanical harvesting, and traditional Ayurvedic methodology behind {product.name}.
-          </p>
-        </div>
-
         {/* Real Bottom Images Uploaded by Admin (if any) */}
         {Array.isArray(product.bottomImages) && product.bottomImages.length > 0 && (
           <div className="space-y-4">
@@ -850,69 +1061,7 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({ onAddToCar
               </div>
             ))}
           </div>
-        )}
-
-        {/* Rich Ayurvedic Infographics & Story Cards (Matching Reference Image Stream) */}
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
-          {/* Card 1: Key Herbs & Botanical Extraction */}
-          <div className="bg-white p-5 rounded-2xl border border-gray-200/90 shadow-2xs space-y-3">
-            <div className="w-10 h-10 rounded-xl bg-emerald-100/80 flex items-center justify-center text-[#174E37]">
-              <Leaf className="w-5 h-5" />
-            </div>
-            <h3 className="font-extrabold text-base text-gray-900 tracking-tight">
-              Wildcrafted & Standardized Extracts
-            </h3>
-            <p className="text-xs text-gray-600 leading-relaxed">
-              Formulated using sustainably handpicked herbs at peak therapeutic potency. Processed via classical Bhavana Dravya decoction for maximum active bioavailability.
-            </p>
-            <div className="pt-2 border-t border-gray-100 flex items-center gap-1.5 text-[11px] font-bold text-emerald-800">
-              <Check className="w-3.5 h-3.5" />
-              <span>Zero Artificial Solvents</span>
-            </div>
-          </div>
-
-          {/* Card 2: 3-Stage Synergistic Benefits */}
-          <div className="bg-white p-5 rounded-2xl border border-gray-200/90 shadow-2xs space-y-3">
-            <div className="w-10 h-10 rounded-xl bg-amber-100/80 flex items-center justify-center text-amber-800">
-              <Sparkles className="w-5 h-5" />
-            </div>
-            <h3 className="font-extrabold text-base text-gray-900 tracking-tight">
-              Clinically Monitored Timeline
-            </h3>
-            <div className="space-y-2 text-xs text-gray-600">
-              <div className="flex items-start gap-2">
-                <span className="font-black text-amber-700 bg-amber-50 px-1.5 rounded text-[10px]">WEEKS 1-2</span>
-                <span className="text-[11px]">Systemic detox & digestive enzyme balancing.</span>
-              </div>
-              <div className="flex items-start gap-2">
-                <span className="font-black text-amber-700 bg-amber-50 px-1.5 rounded text-[10px]">WEEKS 3-4</span>
-                <span className="text-[11px]">Cellular absorption & enhanced daily vigor.</span>
-              </div>
-              <div className="flex items-start gap-2">
-                <span className="font-black text-emerald-800 bg-emerald-50 px-1.5 rounded text-[10px]">WEEKS 6+</span>
-                <span className="text-[11px]">Sustained Rasayana defense & organ balance.</span>
-              </div>
-            </div>
-          </div>
-
-          {/* Card 3: Quality Purity Guarantee */}
-          <div className="bg-white p-5 rounded-2xl border border-gray-200/90 shadow-2xs space-y-3">
-            <div className="w-10 h-10 rounded-xl bg-blue-100/80 flex items-center justify-center text-blue-800">
-              <ShieldCheck className="w-5 h-5" />
-            </div>
-            <h3 className="font-extrabold text-base text-gray-900 tracking-tight">
-              Third-Party Lab Certified
-            </h3>
-            <p className="text-xs text-gray-600 leading-relaxed">
-              Every batch undergoes strict HPLC analytical testing for absence of heavy metals (lead, arsenic, mercury) and microbial purity before release.
-            </p>
-            <div className="pt-2 border-t border-gray-100 flex items-center gap-1.5 text-[11px] font-bold text-blue-800">
-              <Check className="w-3.5 h-3.5" />
-              <span>Ayush Standard Verified</span>
-            </div>
-          </div>
-        </div>
-
+        )}        
         {/* Comparison Table (SidHerbs vs Generic Market Brands) */}
         <div className="bg-white rounded-2xl border border-gray-200/90 p-5 md:p-6 shadow-2xs overflow-x-auto">
           <h3 className="font-black text-sm md:text-base text-gray-900 mb-3 text-center md:text-left">
@@ -952,121 +1101,7 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({ onAddToCar
         </div>
       </section>
 
-      {/* 5. Accordion Specifications & Details */}
-      <section className="mb-12 space-y-2">
-        <h2 className="text-base md:text-lg font-black text-gray-900 tracking-tight mb-3">
-          Detailed Specifications & Usage Guide
-        </h2>
-
-        {/* 1. Description */}
-        <div className="border border-gray-200/90 rounded-xl bg-white overflow-hidden shadow-2xs">
-          <button
-            type="button"
-            onClick={() => toggleAccordion('description')}
-            className="w-full p-4 flex items-center justify-between text-left font-bold text-xs md:text-sm text-gray-900 hover:bg-gray-50 transition-colors"
-          >
-            <span className="flex items-center gap-2">
-              <Leaf className="w-4 h-4 text-[#174E37]" />
-              <span>About this Ayurvedic Formulation</span>
-            </span>
-            {openAccordions.description ? <ChevronUp className="w-4 h-4 text-gray-500" /> : <ChevronDown className="w-4 h-4 text-gray-500" />}
-          </button>
-          {openAccordions.description && (
-            <div className="px-5 pb-5 pt-1 text-xs md:text-sm text-gray-700 leading-relaxed border-t border-gray-100">
-              {product.description || 'Advanced standardized herbal supplement designed for natural health and bodily balance.'}
-            </div>
-          )}
-        </div>
-
-        {/* 2. Uses and Benefits */}
-        <div className="border border-gray-200/90 rounded-xl bg-white overflow-hidden shadow-2xs">
-          <button
-            type="button"
-            onClick={() => toggleAccordion('uses')}
-            className="w-full p-4 flex items-center justify-between text-left font-bold text-xs md:text-sm text-gray-900 hover:bg-gray-50 transition-colors"
-          >
-            <span className="flex items-center gap-2">
-              <Sparkles className="w-4 h-4 text-[#174E37]" />
-              <span>Targeted Uses & Therapeutic Benefits</span>
-            </span>
-            {openAccordions.uses ? <ChevronUp className="w-4 h-4 text-gray-500" /> : <ChevronDown className="w-4 h-4 text-gray-500" />}
-          </button>
-          {openAccordions.uses && (
-            <div className="px-5 pb-5 pt-1 text-xs md:text-sm text-gray-700 leading-relaxed border-t border-gray-100">
-              <ul className="list-disc pl-5 space-y-1.5">
-                {(product.uses && Array.isArray(product.uses) && product.uses.length > 0
-                  ? product.uses
-                  : [product.shortBenefit || 'Supports immune balance and systemic vitality.']
-                ).map((u: string, idx: number) => (
-                  <li key={idx}>{u}</li>
-                ))}
-              </ul>
-            </div>
-          )}
-        </div>
-
-        {/* 3. Directions and Dosage */}
-        <div className="border border-gray-200/90 rounded-xl bg-white overflow-hidden shadow-2xs">
-          <button
-            type="button"
-            onClick={() => toggleAccordion('directions')}
-            className="w-full p-4 flex items-center justify-between text-left font-bold text-xs md:text-sm text-gray-900 hover:bg-gray-50 transition-colors"
-          >
-            <span className="flex items-center gap-2">
-              <Stethoscope className="w-4 h-4 text-[#174E37]" />
-              <span>Directions for Consumption & Daily Dosage</span>
-            </span>
-            {openAccordions.directions ? <ChevronUp className="w-4 h-4 text-gray-500" /> : <ChevronDown className="w-4 h-4 text-gray-500" />}
-          </button>
-          {openAccordions.directions && (
-            <div className="px-5 pb-5 pt-1 text-xs md:text-sm text-gray-700 leading-relaxed border-t border-gray-100">
-              <p>{product.directions || 'Take 1 to 2 units daily with warm water 30 minutes before meals, or as directed by an Ayurvedic physician.'}</p>
-            </div>
-          )}
-        </div>
-
-        {/* 4. Composition & Actives */}
-        <div className="border border-gray-200/90 rounded-xl bg-white overflow-hidden shadow-2xs">
-          <button
-            type="button"
-            onClick={() => toggleAccordion('composition')}
-            className="w-full p-4 flex items-center justify-between text-left font-bold text-xs md:text-sm text-gray-900 hover:bg-gray-50 transition-colors"
-          >
-            <span className="flex items-center gap-2">
-              <Award className="w-4 h-4 text-[#174E37]" />
-              <span>Composition & Ingredients</span>
-            </span>
-            {openAccordions.composition ? <ChevronUp className="w-4 h-4 text-gray-500" /> : <ChevronDown className="w-4 h-4 text-gray-500" />}
-          </button>
-          {openAccordions.composition && (
-            <div className="px-5 pb-5 pt-1 text-xs md:text-sm text-gray-700 leading-relaxed border-t border-gray-100">
-              <p>{product.composition || '100% pure standardized herbal extract composition. Vegetarian formulation.'}</p>
-            </div>
-          )}
-        </div>
-
-        {/* 5. Side Effects & Warnings */}
-        <div className="border border-gray-200/90 rounded-xl bg-white overflow-hidden shadow-2xs">
-          <button
-            type="button"
-            onClick={() => toggleAccordion('sideEffects')}
-            className="w-full p-4 flex items-center justify-between text-left font-bold text-xs md:text-sm text-gray-900 hover:bg-gray-50 transition-colors"
-          >
-            <span className="flex items-center gap-2">
-              <ShieldCheck className="w-4 h-4 text-[#174E37]" />
-              <span>Safety Instructions & Storage</span>
-            </span>
-            {openAccordions.sideEffects ? <ChevronUp className="w-4 h-4 text-gray-500" /> : <ChevronDown className="w-4 h-4 text-gray-500" />}
-          </button>
-          {openAccordions.sideEffects && (
-            <div className="px-5 pb-5 pt-1 text-xs md:text-sm text-gray-700 leading-relaxed border-t border-gray-100 space-y-2">
-              <p><strong>Side Effects:</strong> {product.sideEffects || 'Pure herbal preparation with no known adverse side effects when consumed in recommended dosage.'}</p>
-              <p><strong>Warnings:</strong> {product.warnings || 'If pregnant, nursing, or undergoing specific clinical medication, consult a healthcare professional before use.'}</p>
-              <p><strong>Storage:</strong> Store in a cool, dry place away from direct sunlight. Keep bottle tightly closed.</p>
-            </div>
-          )}
-        </div>
-      </section>
+      
 
       {/* 6. Reviews & Rating System (Focus #4: Matching Reference Screenshot) */}
       <section id="reviews-section" className="mb-14 scroll-mt-20">
@@ -1084,7 +1119,7 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({ onAddToCar
             <button
               type="button"
               onClick={() => setIsWriteReviewOpen(true)}
-              className="bg-[#174E37] hover:bg-[#123E2C] text-white font-bold text-xs md:text-sm px-5 py-2.5 rounded-xl shadow-xs transition-colors self-start md:self-auto flex items-center gap-2"
+              className="bg-[#174E37] hover:bg-[#123E2C] text-white font-semibold text-xs md:text-sm px-5 py-2.5 rounded-xl shadow-xs transition-colors self-start md:self-auto flex items-center gap-2"
             >
               <MessageSquare className="w-4 h-4" />
               <span>Write a Review</span>
@@ -1094,7 +1129,7 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({ onAddToCar
           {totalReviewsCount > 0 && (
             <>
               {/* Rating Breakdown & Score Card */}
-              <div className="grid grid-cols-1 md:grid-cols-12 gap-8 items-center bg-[#FAF9F6] p-6 rounded-2xl border border-gray-200/80">
+              <div className="grid grid-cols-1 md:grid-cols-12 gap-8 items-center bg-[#FAFAFA] p-6 rounded-2xl border border-gray-200/80">
                 {/* Big Rating Number */}
                 <div className="md:col-span-4 text-center md:border-r md:border-gray-200/80 md:pr-6">
                   <div className="text-5xl font-black text-gray-900 tracking-tight">{averageRating}</div>
@@ -1141,7 +1176,7 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({ onAddToCar
                 <button
                   type="button"
                   onClick={() => setReviewFilter('all')}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${
+                  className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all ${
                     reviewFilter === 'all'
                       ? 'bg-[#174E37] text-white shadow-xs'
                       : 'bg-gray-100 text-gray-600 hover:bg-gray-200'
@@ -1152,7 +1187,7 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({ onAddToCar
                 <button
                   type="button"
                   onClick={() => setReviewFilter('5')}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-1 ${
+                  className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all flex items-center gap-1 ${
                     reviewFilter === '5'
                       ? 'bg-[#174E37] text-white shadow-xs'
                       : 'bg-gray-100 text-gray-600 hover:bg-gray-200'
@@ -1164,7 +1199,7 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({ onAddToCar
                 <button
                   type="button"
                   onClick={() => setReviewFilter('4')}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-1 ${
+                  className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all flex items-center gap-1 ${
                     reviewFilter === '4'
                       ? 'bg-[#174E37] text-white shadow-xs'
                       : 'bg-gray-100 text-gray-600 hover:bg-gray-200'
@@ -1176,7 +1211,7 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({ onAddToCar
                 <button
                   type="button"
                   onClick={() => setReviewFilter('verified')}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${
+                  className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all ${
                     reviewFilter === 'verified'
                       ? 'bg-[#174E37] text-white shadow-xs'
                       : 'bg-gray-100 text-gray-600 hover:bg-gray-200'
@@ -1191,7 +1226,7 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({ onAddToCar
           {/* Individual Reviews List */}
           <div className="space-y-4 pt-2">
             {filteredReviews.length === 0 ? (
-              <div className="text-center py-10 bg-[#FAF9F6] rounded-xl border border-dashed border-gray-300">
+              <div className="text-center py-10 bg-[#FAFAFA] rounded-xl border border-dashed border-gray-300">
                 <MessageSquare className="w-8 h-8 text-gray-300 mx-auto mb-2" />
                 <h4 className="text-sm font-bold text-gray-800">
                   {reviews.length === 0 ? 'No Reviews Yet' : 'No Reviews Match Filter'}
@@ -1200,7 +1235,7 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({ onAddToCar
                 <button
                   type="button"
                   onClick={() => setIsWriteReviewOpen(true)}
-                  className="mt-3 text-xs font-bold text-[#174E37] hover:underline"
+                  className="mt-3 text-xs font-semibold text-[#174E37] hover:underline"
                 >
                   Write a Review Now →
                 </button>
@@ -1375,14 +1410,14 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({ onAddToCar
                   <button
                     type="button"
                     onClick={() => setIsWriteReviewOpen(false)}
-                    className="px-4 py-2 border border-gray-300 text-gray-700 font-bold rounded-lg hover:bg-gray-50 text-xs"
+                    className="px-4 py-2 border border-gray-300 text-gray-700 font-semibold rounded-lg hover:bg-gray-50 text-xs"
                   >
                     Cancel
                   </button>
                   <button
                     type="submit"
                     disabled={isSubmittingReview || !newReviewName.trim() || !newReviewText.trim()}
-                    className="px-5 py-2 bg-[#174E37] hover:bg-[#123E2C] text-white font-bold rounded-lg text-xs shadow-xs disabled:opacity-50 transition-colors"
+                    className="px-5 py-2 bg-[#174E37] hover:bg-[#123E2C] text-white font-semibold rounded-lg text-xs shadow-xs disabled:opacity-50 transition-colors"
                   >
                     {isSubmittingReview ? 'Submitting...' : 'Submit Verified Review'}
                   </button>
@@ -1417,7 +1452,7 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({ onAddToCar
                 className="flex-shrink-0 w-44 md:w-52 bg-white border border-gray-200/90 rounded-2xl p-3.5 hover:shadow-md transition-shadow group flex flex-col justify-between"
               >
                 <div>
-                  <div className="w-full aspect-square bg-[#FAF9F6] rounded-xl mb-2.5 overflow-hidden flex items-center justify-center p-2 group-hover:scale-105 transition-transform">
+                  <div className="w-full aspect-square bg-[#FAFAFA] rounded-xl mb-2.5 overflow-hidden flex items-center justify-center p-2 group-hover:scale-105 transition-transform">
                     <img
                       src={sub.primaryImage || '/dummy-product.jpg'}
                       alt={sub.name}
@@ -1463,7 +1498,7 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({ onAddToCar
               type="button"
               onClick={handleAddToCart}
               disabled={isOutOfStock}
-              className={`py-1.5 px-3 rounded-xl font-black text-sm shadow-xs transition-colors flex items-center gap-1.5 ${
+              className={`py-2 px-3 rounded-md font-bold text-xs shadow-xs transition-colors flex items-center gap-1.5 ${
                 isOutOfStock
                   ? 'opacity-50 cursor-not-allowed bg-gray-200 text-gray-500'
                   : 'bg-amber-300 hover:bg-amber-500 text-gray-950 border border-amber-400 active:scale-95'
@@ -1476,7 +1511,7 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({ onAddToCar
               type="button"
               onClick={handleBuyNow}
               disabled={isOutOfStock}
-              className={`py-1.5 px-3 rounded-xl bg-[#174E37] text-white font-bold text-sm shadow-xs transition-colors ${
+              className={`py-2 px-3 rounded-md bg-[#174E37] text-white font-bold text-xs shadow-xs transition-colors ${
                 isOutOfStock ? 'bg-gray-400 cursor-not-allowed' : 'hover:bg-[#123E2C] active:scale-95'
               }`}
             >
