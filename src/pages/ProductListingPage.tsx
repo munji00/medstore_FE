@@ -554,7 +554,7 @@ export const ProductListingPage: React.FC<ProductListingPageProps> = ({ onAddToC
                     >
                       {/* Product Image Link */}
                       <Link to={`/product/${product.slug}`} className="block relative">
-                        <div className="w-full aspect-square bg-[#F7F9F6] rounded-md overflow-hidden mb-2 flex items-center justify-center p-2">
+                        <div className="w-full aspect-square bg-[#F7F9F6] rounded-md overflow-hidden mb-2 flex items-center justify-center">
                           <ResponsiveImage
                             src={product.primaryImage || '/dummy-product.jpg'}
                             srcSet={product.primaryImageSrcSet}
