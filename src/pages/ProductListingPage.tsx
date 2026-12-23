@@ -329,11 +329,11 @@ export const ProductListingPage: React.FC<ProductListingPageProps> = ({ onAddToC
         </div>
       </div>
 
-      {/* Promotional Hero Banners for Product Listing */}
+      {/* Promotional Hero Banners for Product Listing (Mobile Only; Desktop banner hidden for now) */}
       {banners.length > 0 && !searchQuery && (
-        <div className="mb-6">
-          <div className="relative rounded-lg md:rounded-xl overflow-hidden shadow-2xs border border-gray-200/80 bg-white group">
-            <div className="relative aspect-[7/2] w-full overflow-hidden bg-white">
+        <div className="mb-6 md:hidden">
+          <div className="relative rounded-lg overflow-hidden shadow-2xs border border-gray-200/80 bg-[#1B4D35] group">
+            <div className="relative aspect-[2/1] w-full overflow-hidden bg-[#1B4D35]">
               {banners.map((b, idx) => {
                 const content = (
                   <ResponsiveImage
@@ -343,7 +343,7 @@ export const ProductListingPage: React.FC<ProductListingPageProps> = ({ onAddToC
                     alt={b.title}
                     priority={idx === 0}
                     width={1400}
-                    height={400}
+                    height={700}
                     className={`w-full h-full object-contain transition-opacity duration-700 absolute inset-0 ${
                       idx === activeBannerIdx ? 'opacity-100 z-10' : 'opacity-0 z-0 pointer-events-none'
                     }`}
@@ -612,7 +612,7 @@ export const ProductListingPage: React.FC<ProductListingPageProps> = ({ onAddToC
                       <button
                         type="button"
                         onClick={() => onAddToCart(product)}
-                        className="w-full py-2 md:py-2.5 bg-[#174E37] hover:bg-[#123E2C] text-white rounded text-sm md:text-sm font-bold transition-colors flex items-center justify-center shadow-xs"
+                        className="w-full py-2 md:py-2.5 bg-[#174E37] hover:bg-[#123E2C] text-white rounded text-sm md:text-sm font-semibold transition-colors flex items-center justify-center shadow-xs"
                       >
                         Add to cart
                       </button>
@@ -628,7 +628,7 @@ export const ProductListingPage: React.FC<ProductListingPageProps> = ({ onAddToC
                     type="button"
                     disabled={currentPage <= 1}
                     onClick={() => handlePageChange(currentPage - 1)}
-                    className="px-3.5 py-2 rounded-lg border border-gray-300 text-xs md:text-sm font-bold text-gray-700 bg-white hover:bg-gray-50 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+                    className="px-3.5 py-2 rounded-lg border border-gray-300 text-xs md:text-sm font-semibold text-gray-700 bg-white hover:bg-gray-50 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
                   >
                     Previous
                   </button>
@@ -647,7 +647,7 @@ export const ProductListingPage: React.FC<ProductListingPageProps> = ({ onAddToC
                             <button
                               type="button"
                               onClick={() => handlePageChange(page)}
-                              className={`w-8 h-8 md:w-9 md:h-9 rounded-lg text-xs md:text-sm font-bold transition-colors ${
+                              className={`w-8 h-8 md:w-9 md:h-9 rounded-lg text-xs md:text-sm font-semibold transition-colors ${
                                 currentPage === page
                                   ? 'bg-[#174E37] text-white shadow-xs'
                                   : 'bg-white border border-gray-300 text-gray-700 hover:bg-gray-50'
@@ -664,7 +664,7 @@ export const ProductListingPage: React.FC<ProductListingPageProps> = ({ onAddToC
                     type="button"
                     disabled={currentPage >= totalPages}
                     onClick={() => handlePageChange(currentPage + 1)}
-                    className="px-3.5 py-2 rounded-lg border border-gray-300 text-xs md:text-sm font-bold text-gray-700 bg-white hover:bg-gray-50 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+                    className="px-3.5 py-2 rounded-lg border border-gray-300 text-xs md:text-sm font-semibold text-gray-700 bg-white hover:bg-gray-50 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
                   >
                     Next
                   </button>

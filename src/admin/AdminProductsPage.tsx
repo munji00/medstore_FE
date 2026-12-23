@@ -105,6 +105,7 @@ export const AdminProductsPage: React.FC = () => {
     stock: 50,
     status: 'Published',
     shortBenefit: '',
+    keyBenefitsText: '',
     description: '',
     uses: [''],
     directions: '',
@@ -245,6 +246,11 @@ export const AdminProductsPage: React.FC = () => {
       stock: Number(prod.stock) || 0,
       status: prod.status || 'Published',
       shortBenefit: prod.shortBenefit || '',
+      keyBenefitsText: Array.isArray(prod.keyBenefits)
+        ? prod.keyBenefits.filter(Boolean).slice(0, 3).join(', ')
+        : typeof prod.keyBenefits === 'string'
+          ? prod.keyBenefits
+          : '',
       description: prod.description || '',
       uses: usesArr,
       directions: prod.directions || '',
@@ -562,9 +568,15 @@ export const AdminProductsPage: React.FC = () => {
     }
     try {
       const cleanUses = formData.uses.filter(u => u.trim().length > 0);
+      const cleanKeyBenefits = formData.keyBenefitsText
+        .split(',')
+        .map((b) => b.trim())
+        .filter((b) => b.length > 0)
+        .slice(0, 3);
       const payload = {
         ...formData,
         categoryId: resolvedCategoryId,
+        keyBenefits: cleanKeyBenefits,
         uses: cleanUses.length > 0 ? cleanUses : [formData.shortBenefit || 'Supports general health and wellness'],
         secondaryImage: formData.secondaryImages[0] || '',
         galleryImages: formData.secondaryImages
@@ -1457,6 +1469,23 @@ export const AdminProductsPage: React.FC = () => {
                     />
                     <span className="text-[11px] text-gray-400 mt-0.5 block">
                       Displayed right under the product title on the product detail hero section.
+                    </span>
+                  </div>
+
+                  <div>
+                    <label className="block font-bold text-gray-700 mb-1">
+                      Key Benefits (Comma Separated, Max 3 Points)
+                    </label>
+                    <input
+                      type="text"
+                      value={formData.keyBenefitsText}
+                      onChange={(e) => setFormData({ ...formData, keyBenefitsText: e.target.value })}
+                      placeholder="e.g. Boosts Immunity, Improves Digestion, 100% Natural Formula"
+                      className="w-full p-2.5 border border-gray-300 rounded-lg focus:ring-1 focus:ring-[#174E37] outline-none"
+                    />
+                    <span className="text-[11px] text-gray-400 mt-0.5 block">
+                      Add up to 3 comma-separated highlights shown just above &ldquo;100% Herbal / GMP Certified&rdquo; on the product page (
+                      {formData.keyBenefitsText.split(',').map((s) => s.trim()).filter(Boolean).slice(0, 3).length} / 3 points).
                     </span>
                   </div>
 

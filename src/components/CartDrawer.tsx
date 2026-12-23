@@ -46,7 +46,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
       if (newQty <= 0) {
         await api.removeFromCart(productId, comboId);
       } else {
-        await api.addToCart(productId, newQty, comboId);
+        await api.updateCartItem(productId, newQty, comboId);
       }
       onRefreshCart();
     } catch (e: any) {
@@ -155,7 +155,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                 </p>
                 <button
                   onClick={onClose}
-                  className="mt-6 px-6 py-2.5 bg-[#174E37] hover:bg-[#123E2C] text-white rounded-xl text-xs font-bold transition-all shadow-sm cursor-pointer"
+                  className="mt-6 px-6 py-2.5 bg-[#174E37] hover:bg-[#123E2C] text-white rounded-xl text-xs font-semibold transition-all shadow-sm cursor-pointer"
                 >
                   Start Shopping
                 </button>
@@ -282,7 +282,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                   </div>
                   <button
                     onClick={handleRemoveCoupon}
-                    className="text-xs text-red-600 hover:text-red-700 font-bold px-2 py-1 hover:bg-red-50 rounded-md transition-colors cursor-pointer"
+                    className="text-xs text-red-600 hover:text-red-700 font-semibold px-2 py-1 hover:bg-red-50 rounded-md transition-colors cursor-pointer"
                   >
                     Remove
                   </button>
@@ -302,7 +302,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                     <button
                       type="submit"
                       disabled={isApplying || !couponInput.trim()}
-                      className="bg-[#174E37] hover:bg-[#123E2C] disabled:opacity-40 text-white px-4 py-2 rounded-xl text-xs font-bold transition-all shadow-xs shrink-0 cursor-pointer"
+                      className="bg-[#174E37] hover:bg-[#123E2C] disabled:opacity-40 text-white px-4 py-2 rounded-xl text-xs font-semibold transition-all shadow-xs shrink-0 cursor-pointer"
                     >
                       {isApplying ? 'Applying...' : 'Apply'}
                     </button>
@@ -380,7 +380,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                     setIsLaunchingCheckout(false);
                   }
                 }}
-                className="w-full bg-[#174E37] hover:bg-[#123E2C] disabled:opacity-70 active:scale-[0.99] text-white py-3.5 px-4 rounded-xl font-bold text-sm sm:text-base flex items-center justify-center gap-2 shadow-lg shadow-emerald-950/15 transition-all cursor-pointer"
+                className="w-full bg-[#174E37] hover:bg-[#123E2C] disabled:opacity-70 active:scale-[0.99] text-white py-3.5 px-4 rounded-xl font-semibold text-sm sm:text-base flex items-center justify-center gap-2 shadow-lg shadow-emerald-950/15 transition-all cursor-pointer"
               >
                 <span>{isLaunchingCheckout ? 'Launching Checkout...' : 'Proceed to Checkout'}</span>
                 <ArrowRight className="w-4.5 h-4.5" />
