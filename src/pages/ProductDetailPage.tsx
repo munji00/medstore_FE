@@ -434,7 +434,7 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({ onAddToCar
               {allImages.map((imgUrl, idx) => (
                 <div
                   key={`${imgUrl}-${idx}`}
-                  className="w-full h-full flex-shrink-0 flex items-center justify-center p-6"
+                  className="w-full h-full flex-shrink-0 flex items-center justify-center p-2"
                 >
                   <ResponsiveImage
                     src={imgUrl}
