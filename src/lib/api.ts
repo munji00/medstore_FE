@@ -87,6 +87,69 @@ export function setCurrentUser(user: any): void {
   localStorage.setItem('medstore_user', JSON.stringify(user));
 }
 
+const PLACED_ORDERS_KEY = 'medstore_placed_orders';
+
+export function getSavedOrderNumbers(): string[] {
+  try {
+    const raw = localStorage.getItem(PLACED_ORDERS_KEY);
+    const parsed = raw ? JSON.parse(raw) : [];
+    return Array.isArray(parsed)
+      ? parsed.map((v) => String(v || '').trim()).filter(Boolean).slice(0, 25)
+      : [];
+  } catch {
+    return [];
+  }
+}
+
+export function savePlacedOrderNumber(orderRef?: string | null): void {
+  const clean = typeof orderRef === 'string' ? orderRef.trim().replace(/^#/, '') : '';
+  if (!clean) return;
+  try {
+    const existing = getSavedOrderNumbers().filter((x) => x !== clean);
+    localStorage.setItem(PLACED_ORDERS_KEY, JSON.stringify([clean, ...existing].slice(0, 25)));
+  } catch {}
+}
+
+const SAVED_ADDRESS_IDS_KEY = 'medstore_saved_address_ids';
+
+export function getSavedAddressIds(): string[] {
+  try {
+    const raw = localStorage.getItem(SAVED_ADDRESS_IDS_KEY);
+    const parsed = raw ? JSON.parse(raw) : [];
+    return Array.isArray(parsed)
+      ? parsed.map((v) => String(v || '').trim()).filter(Boolean).slice(0, 25)
+      : [];
+  } catch {
+    return [];
+  }
+}
+
+export function saveAddressId(id?: string | null): void {
+  const clean = typeof id === 'string' ? id.trim() : '';
+  if (!clean) return;
+  try {
+    const existing = getSavedAddressIds().filter((x) => x !== clean);
+    localStorage.setItem(SAVED_ADDRESS_IDS_KEY, JSON.stringify([clean, ...existing].slice(0, 25)));
+  } catch {}
+}
+
+function removeSavedAddressId(id: string): void {
+  try {
+    const remaining = getSavedAddressIds().filter((x) => x !== id);
+    localStorage.setItem(SAVED_ADDRESS_IDS_KEY, JSON.stringify(remaining));
+  } catch {}
+}
+
+function buildAddressScopeQuery(): string {
+  const params = new URLSearchParams();
+  const orderNums = getSavedOrderNumbers();
+  const addrIds = getSavedAddressIds();
+  if (orderNums.length > 0) params.set('orderNumbers', orderNums.join(','));
+  if (addrIds.length > 0) params.set('addressIds', addrIds.join(','));
+  const qs = params.toString();
+  return qs ? `?${qs}` : '';
+}
+
 // Fetch helper with headers
 async function request<T>(endpoint: string, options: RequestInit = {}): Promise<T> {
   const token = endpoint.startsWith('/admin') ? (getAdminToken() || getAuthToken()) : getAuthToken();
@@ -280,17 +343,30 @@ export const api = {
   getProfile: () => request<{ success: boolean; data: any }>('/auth/me'),
 
   // Addresses
-  getAddresses: () => request<{ success: boolean; data: any[] }>('/me/addresses'),
-  addAddress: (address: any) =>
-    request<{ success: boolean; data: any }>('/me/addresses', {
+  getAddresses: () => request<{ success: boolean; data: any[] }>(`/addresses${buildAddressScopeQuery()}`),
+  addAddress: async (address: any) => {
+    const res = await request<{ success: boolean; data: any }>('/addresses', {
       method: 'POST',
       body: JSON.stringify(address)
-    }),
-  createAddress: (address: any) =>
-    request<{ success: boolean; data: any }>('/me/addresses', {
+    });
+    if (res?.data?.id) saveAddressId(res.data.id);
+    return res;
+  },
+  createAddress: async (address: any) => {
+    const res = await request<{ success: boolean; data: any }>('/addresses', {
       method: 'POST',
       body: JSON.stringify(address)
-    }),
+    });
+    if (res?.data?.id) saveAddressId(res.data.id);
+    return res;
+  },
+  deleteAddress: async (id: string) => {
+    const res = await request<{ success: boolean; message: string }>(`/addresses/${encodeURIComponent(id)}${buildAddressScopeQuery()}`, {
+      method: 'DELETE'
+    });
+    removeSavedAddressId(id);
+    return res;
+  },
 
   // Coupons
   getCoupons: () => request<{ success: boolean; data: any[] }>('/coupons'),
@@ -302,8 +378,12 @@ export const api = {
   removeCoupon: () => request<{ success: boolean; message: string }>('/coupons/apply', { method: 'DELETE' }),
 
   // Orders
-  getOrders: () => request<{ success: boolean; data: any[] }>('/orders'),
-  getOrder: (id: string) => request<{ success: boolean; data: any }>(`/orders/${id}`),
+  getOrders: () => {
+    const saved = getSavedOrderNumbers();
+    const qs = saved.length > 0 ? `?orderNumbers=${encodeURIComponent(saved.join(','))}` : '';
+    return request<{ success: boolean; data: any[] }>(`/orders${qs}`);
+  },
+  getOrder: (id: string) => request<{ success: boolean; data: any }>(`/orders/${encodeURIComponent(id.trim().replace(/^#/, ''))}`),
   createOrder: (orderData: any) =>
     request<{ success: boolean; message: string; data: any }>('/orders', {
       method: 'POST',

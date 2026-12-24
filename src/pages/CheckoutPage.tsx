@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import { ShieldCheck, CheckCircle2, ArrowLeft, Tag, Lock, CreditCard, Smartphone, Banknote, Building2, ChevronDown, ChevronUp } from 'lucide-react';
-import { api, getCurrentUser, setCurrentUser, setAuthToken } from '../lib/api';
+import { api, getCurrentUser, setCurrentUser, setAuthToken, savePlacedOrderNumber } from '../lib/api';
 
 interface CheckoutPageProps {
   cart: any;
@@ -159,8 +159,11 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({ cart, onRefreshCart 
         paymentMethod: methodMapped as any
       });
       if (res.success) {
+        if (res.data?.orderNumber) {
+          savePlacedOrderNumber(res.data.orderNumber);
+        }
         onRefreshCart();
-        navigate(`/order-tracking/${res.data.orderNumber}`);
+        navigate(`/orders/${res.data.orderNumber}`);
       }
     } catch (err: any) {
       alert(err.message || 'Error placing order');
