@@ -1,12 +1,15 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Package, ArrowRight, Clock, CheckCircle2, AlertCircle } from 'lucide-react';
-import { api } from '../lib/api';
+import { Package, ArrowRight, Search } from 'lucide-react';
+import { api, savePlacedOrderNumber } from '../lib/api';
 
 export const OrdersListPage: React.FC = () => {
   const navigate = useNavigate();
   const [orders, setOrders] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
+  const [lookupInput, setLookupInput] = useState('');
+  const [lookupLoading, setLookupLoading] = useState(false);
+  const [lookupError, setLookupError] = useState<string | null>(null);
 
   useEffect(() => {
     fetchOrders();
@@ -23,6 +26,27 @@ export const OrdersListPage: React.FC = () => {
       console.error(e);
     } finally {
       setLoading(false);
+    }
+  };
+
+  const handleTrackByNumber = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const cleaned = lookupInput.trim().replace(/^#/, '');
+    if (!cleaned) return;
+    setLookupLoading(true);
+    setLookupError(null);
+    try {
+      const res = await api.getOrder(cleaned);
+      if (res.success && res.data?.orderNumber) {
+        savePlacedOrderNumber(res.data.orderNumber);
+        navigate(`/orders/${res.data.orderNumber}`);
+        return;
+      }
+      setLookupError(`No order found for "${cleaned}".`);
+    } catch (err: any) {
+      setLookupError(err.message || `No order found for "${cleaned}".`);
+    } finally {
+      setLookupLoading(false);
     }
   };
 
@@ -46,12 +70,41 @@ export const OrdersListPage: React.FC = () => {
 
   return (
     <div className="max-w-5xl mx-auto px-4 md:px-8 py-8 pb-24 md:pb-8">
-      <div className="flex items-center justify-between mb-6">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
         <div>
           <h1 className="text-2xl font-bold text-gray-900 tracking-tight">My orders</h1>
           <p className="text-xs text-gray-500 mt-1">Track and manage your medicine deliveries</p>
         </div>
+
+        <form onSubmit={handleTrackByNumber} className="flex items-center gap-2 w-full sm:w-auto">
+          <div className="relative flex-1 sm:w-64">
+            <Search className="w-4 h-4 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2" />
+            <input
+              type="text"
+              value={lookupInput}
+              onChange={(e) => {
+                setLookupInput(e.target.value);
+                if (lookupError) setLookupError(null);
+              }}
+              placeholder="Track Order ID (e.g. SR-479796789)"
+              className="w-full pl-9 pr-3 py-2 text-xs bg-white border border-gray-300 rounded-lg focus:outline-none focus:border-[#174E37]"
+            />
+          </div>
+          <button
+            type="submit"
+            disabled={lookupLoading || !lookupInput.trim()}
+            className="px-3.5 py-2 bg-[#174E37] hover:bg-[#123E2C] disabled:opacity-50 text-white text-xs font-semibold rounded-lg transition-colors whitespace-nowrap"
+          >
+            {lookupLoading ? 'Checking...' : 'Track'}
+          </button>
+        </form>
       </div>
+
+      {lookupError && (
+        <div className="mb-4 p-3 rounded-lg bg-red-50 border border-red-200 text-xs text-red-700 font-medium">
+          {lookupError}
+        </div>
+      )}
 
       {loading ? (
         <div className="space-y-4">

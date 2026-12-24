@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useParams, useNavigate, Link } from 'react-router-dom';
 import { ArrowLeft, CheckCircle2, Circle, Clock, FileText, AlertCircle, RefreshCw, ExternalLink } from 'lucide-react';
-import { api } from '../lib/api';
+import { api, savePlacedOrderNumber } from '../lib/api';
 import { InvoiceModal } from '../components/InvoiceModal';
 
 export const OrderTrackingPage: React.FC = () => {
@@ -33,6 +33,9 @@ export const OrderTrackingPage: React.FC = () => {
       const res = await api.getOrder(orderId);
       if (res.success) {
         setOrder(res.data);
+        if (res.data?.orderNumber) {
+          savePlacedOrderNumber(res.data.orderNumber);
+        }
       }
     } catch (e) {
       console.error(e);
@@ -147,7 +150,7 @@ export const OrderTrackingPage: React.FC = () => {
         {/* Card 1: Expected Delivery & Vertical Stepper matching M4 */}
         <div className="bg-white rounded-xl p-5 md:p-6 border border-gray-200 shadow-xs space-y-5">
           <div className="text-sm font-bold text-gray-900">
-            Expected delivery: <span className="text-[#174E37]">{order.expectedDeliveryDate || '25 Nov 2026'}</span>
+            Expected delivery: <span className="text-[#174E37]">{order.expectedDeliveryDate || '3-5 business days'}</span>
           </div>
 
           {/* Stepper matching M4 */}
@@ -185,17 +188,26 @@ export const OrderTrackingPage: React.FC = () => {
           </div>
 
           {/* Courier handover link */}
-          <div className="pt-2">
-            <a
-              href={order.courierTrackingUrl || 'https://www.delhivery.com'}
-              target="_blank"
-              rel="noreferrer"
-              className="text-xs md:text-sm font-semibold text-[#174E37] hover:underline inline-flex items-center gap-1"
-            >
-              <span>Track on courier site</span>
-              <ExternalLink className="w-3.5 h-3.5" />
-            </a>
-          </div>
+          {(order.courierTrackingUrl || order.awbNumber) && (
+            <div className="pt-2 flex flex-wrap items-center gap-3">
+              {order.courierTrackingUrl && (
+                <a
+                  href={order.courierTrackingUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="text-xs md:text-sm font-semibold text-[#174E37] hover:underline inline-flex items-center gap-1"
+                >
+                  <span>Track on courier site</span>
+                  <ExternalLink className="w-3.5 h-3.5" />
+                </a>
+              )}
+              {order.awbNumber && (
+                <span className="text-xs font-mono text-gray-600">
+                  AWB: {order.awbNumber}
+                </span>
+              )}
+            </div>
+          )}
 
           {isCancelled && (
             <div className="p-3 bg-red-50 border border-red-200 rounded-lg text-xs text-red-700">

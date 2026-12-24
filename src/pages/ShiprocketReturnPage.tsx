@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { useNavigate, useSearchParams, Link } from 'react-router-dom';
 import { CheckCircle2, Clock, AlertCircle, RefreshCw, ArrowRight, ShoppingBag } from 'lucide-react';
-import { api } from '../lib/api';
+import { api, savePlacedOrderNumber } from '../lib/api';
 
 interface ShiprocketReturnPageProps {
   onRefreshCart: () => void;
@@ -32,6 +32,9 @@ export const ShiprocketReturnPage: React.FC<ShiprocketReturnPageProps> = ({ onRe
 
       if (verifiedOrder) {
         setOrder(verifiedOrder);
+        if (verifiedOrder.orderNumber) {
+          savePlacedOrderNumber(verifiedOrder.orderNumber);
+        }
       }
 
       if (verifiedStatus === 'SUCCESS' && verifiedOrder) {

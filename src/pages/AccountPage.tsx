@@ -1,99 +1,168 @@
 import React, { useState, useEffect } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link } from 'react-router-dom';
 import {
   User,
   Package,
-  Truck,
-  RotateCcw,
   Phone,
-  Mail,
-  HelpCircle,
   ShieldCheck,
   MapPin,
   ChevronRight,
-  LogOut,
   CheckCircle2,
-  AlertCircle
+  Plus,
+  Trash2,
+  X
 } from 'lucide-react';
-import { getCurrentUser, clearAuthToken, api, setAuthToken, setCurrentUser } from '../lib/api';
+import { getCurrentUser, api } from '../lib/api';
 
 export const AccountPage: React.FC = () => {
-  const navigate = useNavigate();
-  const [user, setUser] = useState<any>(null);
-  const [mobileNumber, setMobileNumber] = useState('');
-  const [otpSent, setOtpSent] = useState(false);
-  const [otp, setOtp] = useState('');
-  const [loading, setLoading] = useState(false);
+  const [user, setUser] = useState<any>(getCurrentUser());
   const [message, setMessage] = useState<string | null>(null);
+  const [addressError, setAddressError] = useState<string | null>(null);
   const [savedAddresses, setSavedAddresses] = useState<any[]>([]);
+  const [loadingAddresses, setLoadingAddresses] = useState(true);
+  const [showAddAddress, setShowAddAddress] = useState(false);
+  const [savingAddress, setSavingAddress] = useState(false);
+  const [newAddress, setNewAddress] = useState({
+    fullName: '',
+    phone: '',
+    tag: 'Home' as 'Home' | 'Work' | 'Other',
+    addressLine: '',
+    city: '',
+    state: '',
+    pincode: '',
+    isDefault: true
+  });
 
   useEffect(() => {
-    const existing = getCurrentUser();
-    if (existing) {
-      setUser(existing);
-      loadAddresses();
-    }
+    loadAddresses();
   }, []);
 
   const loadAddresses = async () => {
+    setLoadingAddresses(true);
     try {
-      const res = await api.getAddresses();
-      if (res.success && res.data) {
-        setSavedAddresses(res.data);
+      const [addrRes, ordRes] = await Promise.all([
+        api.getAddresses().catch(() => ({ success: false, data: [] })),
+        api.getOrders().catch(() => ({ success: false, data: [] }))
+      ]);
+
+      const merged: any[] = [];
+      const seen = new Set<string>();
+
+      const pushUnique = (addr: any) => {
+        if (!addr) return;
+        const line = String(addr.addressLine || addr.addressLine1 || '').trim();
+        const pin = String(addr.pincode || '').trim();
+        if (!line || !pin || line === 'Address provided at Shiprocket checkout') return;
+        const sig = `${line.toLowerCase()}|${pin}`;
+        if (seen.has(sig)) return;
+        seen.add(sig);
+        merged.push(addr);
+      };
+
+      if (addrRes.success && Array.isArray(addrRes.data)) {
+        addrRes.data.forEach(pushUnique);
       }
+
+      if (ordRes.success && Array.isArray(ordRes.data)) {
+        if (!user && ordRes.data[0]) {
+          setUser({
+            name: ordRes.data[0].customerName || 'SidHerbs Customer',
+            mobile: ordRes.data[0].customerMobile || ''
+          });
+        }
+        ordRes.data.forEach((ord: any) => {
+          if (ord?.address) {
+            pushUnique({
+              id: `order_addr_${ord.orderNumber}`,
+              fullName: ord.address.fullName || ord.customerName,
+              tag: ord.address.tag || 'Home',
+              phone: ord.address.phone || ord.customerMobile,
+              addressLine: ord.address.addressLine,
+              city: ord.address.city,
+              state: ord.address.state,
+              pincode: ord.address.pincode,
+              fromOrder: true
+            });
+          }
+        });
+      }
+
+      setSavedAddresses(merged);
     } catch (e) {
       console.error(e);
+    } finally {
+      setLoadingAddresses(false);
     }
   };
 
-  const handleRequestOtp = async (e: React.FormEvent) => {
+  const handleSaveAddress = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!mobileNumber.trim() || mobileNumber.replace(/\D/g, '').length < 10) {
-      setMessage('Please enter a valid 10-digit mobile number.');
+    setAddressError(null);
+    const digits = newAddress.phone.replace(/\D/g, '');
+    if (newAddress.fullName.trim().length < 2) {
+      setAddressError('Please enter your full name.');
+      return;
+    }
+    if (digits.length < 10) {
+      setAddressError('Please enter a valid 10-digit mobile number.');
+      return;
+    }
+    if (newAddress.addressLine.trim().length < 5) {
+      setAddressError('Please enter a complete street/house address.');
+      return;
+    }
+    if (newAddress.city.trim().length < 2 || newAddress.state.trim().length < 2) {
+      setAddressError('Please enter city and state.');
+      return;
+    }
+    if (!/^\d{6}$/.test(newAddress.pincode.trim())) {
+      setAddressError('Please enter a valid 6-digit pincode.');
       return;
     }
 
-    setLoading(true);
-    setMessage(null);
+    setSavingAddress(true);
     try {
-      const res = await api.requestOtp(mobileNumber);
+      const res = await api.createAddress({
+        fullName: newAddress.fullName.trim(),
+        phone: digits.slice(-10),
+        tag: newAddress.tag,
+        addressLine: newAddress.addressLine.trim(),
+        city: newAddress.city.trim(),
+        state: newAddress.state.trim(),
+        pincode: newAddress.pincode.trim(),
+        isDefault: newAddress.isDefault
+      });
       if (res.success) {
-        setOtpSent(true);
-        setMessage(`OTP sent to +91 ${mobileNumber.slice(-10)} (Dev OTP: 123456)`);
+        setShowAddAddress(false);
+        setNewAddress({
+          fullName: '',
+          phone: '',
+          tag: 'Home',
+          addressLine: '',
+          city: '',
+          state: '',
+          pincode: '',
+          isDefault: true
+        });
+        setMessage('Delivery address saved.');
+        await loadAddresses();
       }
     } catch (err: any) {
-      setMessage(err.message || 'Failed to send OTP');
+      setAddressError(err.message || 'Could not save address.');
     } finally {
-      setLoading(false);
+      setSavingAddress(false);
     }
   };
 
-  const handleVerifyOtp = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setLoading(true);
-    setMessage(null);
+  const handleDeleteAddress = async (id: string) => {
+    if (!id || id.startsWith('order_addr_')) return;
     try {
-      const res = await api.verifyOtp(mobileNumber, otp);
-      if (res.success && res.data) {
-        setAuthToken(res.data.token);
-        setCurrentUser(res.data.user);
-        setUser(res.data.user);
-        setOtpSent(false);
-        setMessage('Successfully logged in!');
-        loadAddresses();
-      }
+      await api.deleteAddress(id);
+      setSavedAddresses((prev) => prev.filter((a) => a.id !== id));
+      setMessage('Address removed.');
     } catch (err: any) {
-      setMessage(err.message || 'Invalid OTP. Please try 123456');
-    } finally {
-      setLoading(false);
+      setAddressError(err.message || 'Could not delete address.');
     }
-  };
-
-  const handleLogout = () => {
-    clearAuthToken();
-    setUser(null);
-    setSavedAddresses([]);
-    setMessage('Logged out successfully.');
   };
 
   return (
@@ -108,23 +177,13 @@ export const AccountPage: React.FC = () => {
             </div>
             <div>
               <h1 className="text-xl md:text-2xl font-extrabold text-gray-900 tracking-tight">
-                {user ? user.name || 'Verified Customer' : 'My Account'}
+                {user?.name || 'My Profile'}
               </h1>
               <p className="text-xs md:text-sm text-gray-500 mt-0.5">
-                {user ? user.mobile || 'Account Active' : 'Sign in to access saved addresses and track orders'}
+                {user?.mobile || 'Manage your orders, delivery addresses & support'}
               </p>
             </div>
           </div>
-
-          {user && (
-            <button
-              onClick={handleLogout}
-              className="self-start sm:self-auto flex items-center gap-1.5 px-4 py-2 rounded-lg border border-red-200 text-red-600 hover:bg-red-50 text-xs font-bold transition-colors"
-            >
-              <LogOut className="w-3.5 h-3.5" />
-              <span>Log out</span>
-            </button>
-          )}
         </div>
 
         {/* Message banner */}
@@ -132,59 +191,6 @@ export const AccountPage: React.FC = () => {
           <div className="bg-emerald-50 border border-emerald-300 text-emerald-800 text-xs font-semibold px-4 py-3 rounded-xl flex items-center gap-2">
             <CheckCircle2 className="w-4 h-4 text-emerald-600 flex-shrink-0" />
             <span>{message}</span>
-          </div>
-        )}
-
-        {/* Login Box if not authenticated */}
-        {!user && (
-          <div className="bg-white rounded-2xl border border-gray-200/90 p-5 md:p-6 shadow-2xs space-y-4">
-            <div className="flex items-center gap-2 text-sm font-bold text-gray-900">
-              <Phone className="w-4 h-4 text-[#174E37]" />
-              <span>Sign in with Mobile OTP</span>
-            </div>
-
-            {!otpSent ? (
-              <form onSubmit={handleRequestOtp} className="flex flex-col sm:flex-row gap-3 max-w-md">
-                <div className="relative flex-1">
-                  <span className="absolute left-3 top-1/2 -translate-y-1/2 text-xs font-bold text-gray-500">
-                    +91
-                  </span>
-                  <input
-                    type="tel"
-                    maxLength={10}
-                    value={mobileNumber}
-                    onChange={(e) => setMobileNumber(e.target.value.replace(/\D/g, ''))}
-                    placeholder="Enter 10-digit mobile"
-                    className="w-full bg-gray-50 border border-gray-300 rounded-lg py-2.5 pl-11 pr-3 text-xs text-gray-900 focus:outline-none focus:ring-1 focus:ring-[#174E37] focus:bg-white"
-                  />
-                </div>
-                <button
-                  type="submit"
-                  disabled={loading}
-                  className="bg-[#174E37] hover:bg-[#123E2C] text-white px-5 py-2.5 rounded-lg text-xs font-bold transition-colors whitespace-nowrap shadow-xs"
-                >
-                  {loading ? 'Sending...' : 'Send OTP'}
-                </button>
-              </form>
-            ) : (
-              <form onSubmit={handleVerifyOtp} className="flex flex-col sm:flex-row gap-3 max-w-md">
-                <input
-                  type="text"
-                  maxLength={6}
-                  value={otp}
-                  onChange={(e) => setOtp(e.target.value)}
-                  placeholder="Enter 6-digit OTP (123456)"
-                  className="w-full bg-gray-50 border border-gray-300 rounded-lg py-2.5 px-3 text-xs text-gray-900 focus:outline-none focus:ring-1 focus:ring-[#174E37] focus:bg-white tracking-widest text-center font-bold"
-                />
-                <button
-                  type="submit"
-                  disabled={loading}
-                  className="bg-[#174E37] hover:bg-[#123E2C] text-white px-5 py-2.5 rounded-lg text-xs font-bold transition-colors whitespace-nowrap shadow-xs"
-                >
-                  {loading ? 'Verifying...' : 'Verify & Sign In'}
-                </button>
-              </form>
-            )}
           </div>
         )}
 
@@ -217,30 +223,155 @@ export const AccountPage: React.FC = () => {
 
           {/* Card 2: Saved Addresses */}
           <div className="bg-white rounded-2xl border border-gray-200/90 p-5 shadow-2xs space-y-3">
-            <div className="flex items-start gap-3.5">
-              <div className="w-10 h-10 rounded-xl bg-emerald-50 text-[#174E37] flex items-center justify-center flex-shrink-0">
-                <MapPin className="w-5 h-5" />
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex items-start gap-3.5">
+                <div className="w-10 h-10 rounded-xl bg-emerald-50 text-[#174E37] flex items-center justify-center flex-shrink-0">
+                  <MapPin className="w-5 h-5" />
+                </div>
+                <div className="flex-1">
+                  <h2 className="text-base font-bold text-gray-900">Delivery Addresses</h2>
+                  <p className="text-xs text-gray-500 mt-0.5">
+                    Saved doorstep delivery addresses for faster checkout.
+                  </p>
+                </div>
               </div>
-              <div className="flex-1">
-                <h2 className="text-base font-bold text-gray-900">Delivery Addresses</h2>
-                <p className="text-xs text-gray-500 mt-0.5">
-                  Manage doorstep delivery addresses for express medicine dispatch.
-                </p>
-              </div>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setAddressError(null);
+                  setShowAddAddress((prev) => !prev);
+                }}
+                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-emerald-50 hover:bg-[#174E37] text-[#174E37] hover:text-white text-xs font-semibold transition-colors shrink-0"
+              >
+                {showAddAddress ? <X className="w-3.5 h-3.5" /> : <Plus className="w-3.5 h-3.5" />}
+                <span>{showAddAddress ? 'Cancel' : 'Add'}</span>
+              </button>
             </div>
 
-            {savedAddresses.length > 0 ? (
+            {showAddAddress && (
+              <form onSubmit={handleSaveAddress} className="space-y-2.5 pt-2 border-t border-gray-100">
+                {addressError && (
+                  <p className="text-xs text-red-600 font-medium">{addressError}</p>
+                )}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  <input
+                    type="text"
+                    placeholder="Full Name *"
+                    value={newAddress.fullName}
+                    onChange={(e) => setNewAddress({ ...newAddress, fullName: e.target.value })}
+                    className="w-full px-3 py-2 text-xs border border-gray-300 rounded-lg focus:outline-none focus:border-[#174E37]"
+                  />
+                  <input
+                    type="tel"
+                    maxLength={10}
+                    placeholder="10-digit Mobile *"
+                    value={newAddress.phone}
+                    onChange={(e) => setNewAddress({ ...newAddress, phone: e.target.value.replace(/\D/g, '') })}
+                    className="w-full px-3 py-2 text-xs border border-gray-300 rounded-lg focus:outline-none focus:border-[#174E37]"
+                  />
+                </div>
+                <input
+                  type="text"
+                  placeholder="House / Street / Locality *"
+                  value={newAddress.addressLine}
+                  onChange={(e) => setNewAddress({ ...newAddress, addressLine: e.target.value })}
+                  className="w-full px-3 py-2 text-xs border border-gray-300 rounded-lg focus:outline-none focus:border-[#174E37]"
+                />
+                <div className="grid grid-cols-3 gap-2">
+                  <input
+                    type="text"
+                    placeholder="City *"
+                    value={newAddress.city}
+                    onChange={(e) => setNewAddress({ ...newAddress, city: e.target.value })}
+                    className="w-full px-3 py-2 text-xs border border-gray-300 rounded-lg focus:outline-none focus:border-[#174E37]"
+                  />
+                  <input
+                    type="text"
+                    placeholder="State *"
+                    value={newAddress.state}
+                    onChange={(e) => setNewAddress({ ...newAddress, state: e.target.value })}
+                    className="w-full px-3 py-2 text-xs border border-gray-300 rounded-lg focus:outline-none focus:border-[#174E37]"
+                  />
+                  <input
+                    type="text"
+                    maxLength={6}
+                    placeholder="Pincode *"
+                    value={newAddress.pincode}
+                    onChange={(e) => setNewAddress({ ...newAddress, pincode: e.target.value.replace(/\D/g, '') })}
+                    className="w-full px-3 py-2 text-xs border border-gray-300 rounded-lg focus:outline-none focus:border-[#174E37]"
+                  />
+                </div>
+                <div className="flex items-center justify-between pt-1">
+                  <div className="flex items-center gap-1.5">
+                    {(['Home', 'Work', 'Other'] as const).map((tagOption) => (
+                      <button
+                        key={tagOption}
+                        type="button"
+                        onClick={() => setNewAddress({ ...newAddress, tag: tagOption })}
+                        className={`px-2.5 py-1 rounded-md text-[11px] font-semibold border transition-colors ${
+                          newAddress.tag === tagOption
+                            ? 'bg-[#174E37] text-white border-[#174E37]'
+                            : 'bg-white text-gray-600 border-gray-300 hover:bg-gray-50'
+                        }`}
+                      >
+                        {tagOption}
+                      </button>
+                    ))}
+                  </div>
+                  <button
+                    type="submit"
+                    disabled={savingAddress}
+                    className="px-4 py-1.5 bg-[#174E37] hover:bg-[#123E2C] disabled:opacity-60 text-white text-xs font-semibold rounded-lg transition-colors"
+                  >
+                    {savingAddress ? 'Saving...' : 'Save Address'}
+                  </button>
+                </div>
+              </form>
+            )}
+
+            {loadingAddresses ? (
               <div className="space-y-2 pt-1">
-                {savedAddresses.slice(0, 2).map((addr, idx) => (
-                  <div key={addr.id || idx} className="p-2.5 rounded-lg bg-gray-50 border border-gray-100 text-xs">
-                    <div className="font-bold text-gray-900">{addr.name} · {addr.pincode}</div>
-                    <div className="text-gray-500 truncate">{addr.addressLine1}, {addr.city}</div>
+                <div className="h-12 bg-gray-100 rounded-lg animate-pulse" />
+              </div>
+            ) : savedAddresses.length > 0 ? (
+              <div className="space-y-2 pt-1">
+                {savedAddresses.map((addr, idx) => (
+                  <div key={addr.id || idx} className="p-3 rounded-lg bg-gray-50 border border-gray-100 text-xs flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-2">
+                        <span className="font-bold text-gray-900">
+                          {addr.fullName || addr.name || 'Customer'}
+                        </span>
+                        <span className="px-1.5 py-0.5 rounded bg-emerald-100 text-[#174E37] text-[10px] font-semibold">
+                          {addr.tag || 'Home'}
+                        </span>
+                      </div>
+                      <div className="text-gray-600 mt-0.5 leading-relaxed">
+                        {addr.addressLine || addr.addressLine1}
+                      </div>
+                      <div className="text-gray-500 mt-0.5">
+                        {[addr.city, addr.state].filter(Boolean).join(', ')}
+                        {addr.pincode ? ` - ${addr.pincode}` : ''}
+                        {addr.phone ? ` · ${addr.phone}` : ''}
+                      </div>
+                    </div>
+                    {addr.id && !String(addr.id).startsWith('order_addr_') && (
+                      <button
+                        type="button"
+                        onClick={() => handleDeleteAddress(addr.id)}
+                        className="p-1 text-gray-400 hover:text-red-600 transition-colors shrink-0"
+                        title="Remove address"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    )}
                   </div>
                 ))}
               </div>
             ) : (
               <div className="text-xs text-gray-500 italic pt-1">
-                No saved addresses yet. Addresses are saved automatically when ordering.
+                No saved addresses yet. Add an address above or place an order to save it automatically.
               </div>
             )}
           </div>

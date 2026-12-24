@@ -83,10 +83,21 @@ export async function loadShiprocketAssets(): Promise<boolean> {
       }
 
       if (!document.querySelector(`link[href="${css}"]`)) {
-        const link = document.createElement('link');
-        link.rel = 'stylesheet';
-        link.href = css;
-        document.head.appendChild(link);
+        await new Promise<void>((resolve) => {
+          const link = document.createElement('link');
+          link.rel = 'stylesheet';
+          link.href = css;
+          const timer = window.setTimeout(() => resolve(), 3000);
+          link.onload = () => {
+            window.clearTimeout(timer);
+            resolve();
+          };
+          link.onerror = () => {
+            window.clearTimeout(timer);
+            resolve();
+          };
+          document.head.appendChild(link);
+        });
       }
 
       if (!document.querySelector(`script[src="${js}"]`)) {
@@ -144,10 +155,20 @@ export async function launchShiprocketCheckout(params: {
     const resolvedFallback = tokenRes?.data?.fallbackUrl || fallbackUrl;
 
     if (assetsReady && token && window.HeadlessCheckout?.addToCart) {
+      // Shiprocket's shopify.js skips pushing a history state on custom domains; push a guard
+      // entry so pressing browser Back triggers Shiprocket's exit prompt without navigating
+      // the underlying React Router page away.
+      if (!window.history.state?.__srCheckoutGuard) {
+        window.history.pushState(
+          { ...(window.history.state || {}), __srCheckoutGuard: true },
+          '',
+          window.location.href
+        );
+      }
       const nativeEvent = event?.nativeEvent || event;
       window.HeadlessCheckout.addToCart(nativeEvent, token, {
         fallbackUrl: resolvedFallback,
-        isInitiatedFromApp: true
+        isInitiatedFromApp: false
       });
       return true;
     }
