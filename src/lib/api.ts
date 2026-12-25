@@ -384,6 +384,11 @@ export const api = {
     return request<{ success: boolean; data: any[] }>(`/orders${qs}`);
   },
   getOrder: (id: string) => request<{ success: boolean; data: any }>(`/orders/${encodeURIComponent(id.trim().replace(/^#/, ''))}`),
+  refreshOrderTracking: (idOrNumber: string) =>
+    request<{ success: boolean; message?: string; data: { refreshed: boolean; message?: string; status: string; order: any } }>(
+      `/orders/${encodeURIComponent(idOrNumber.trim().replace(/^#/, ''))}/tracking/refresh`,
+      { method: 'POST' }
+    ),
   createOrder: (orderData: any) =>
     request<{ success: boolean; message: string; data: any }>('/orders', {
       method: 'POST',
@@ -520,6 +525,42 @@ export const api = {
       method: 'POST',
       body: JSON.stringify(data)
     }),
+  adminGetOrderCouriers: (id: string) =>
+    request<{
+      success: boolean;
+      data: {
+        orderId: string;
+        orderNumber: string;
+        pickupPostcode: string;
+        deliveryPostcode: string;
+        weightKg: number;
+        cod: boolean;
+        recommendedCourierId: number | null;
+        couriers: Array<{
+          courierCompanyId: number;
+          courierName: string;
+          rate: number;
+          freightCharge: number;
+          codCharges: number;
+          estimatedDays: number;
+          etd: string;
+          rating: number | null;
+          isSurface: boolean;
+          recommended: boolean;
+        }>;
+      };
+    }>(`/admin/orders/${id}/couriers`),
+  adminShipOrder: (id: string, data: { courierId?: number } = {}) =>
+    request<{ success: boolean; message: string; data: any }>(`/admin/orders/${id}/ship`, {
+      method: 'POST',
+      body: JSON.stringify(data)
+    }),
+  adminRefreshOrderTracking: (id: string) =>
+    request<{ success: boolean; message?: string; data: any }>(`/admin/orders/${id}/tracking/refresh`, {
+      method: 'POST'
+    }),
+  adminGetOrderLabel: (id: string) =>
+    request<{ success: boolean; data: { labelUrl: string } }>(`/admin/orders/${id}/label`),
   getAdminCoupons: () => request<{ success: boolean; data: any[] }>('/admin/coupons'),
   createCoupon: (data: any) =>
     request<{ success: boolean; data: any }>('/admin/coupons', {
