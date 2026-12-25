@@ -429,7 +429,7 @@ export const AccountPage: React.FC = () => {
               </div>
               <div className="flex items-center gap-2">
                 <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 flex-shrink-0" />
-                <span>7-Day easy returns & instant UPI refunds</span>
+                <span>Instant UPI refunds on prepaid cancellations</span>
               </div>
             </div>
           </div>

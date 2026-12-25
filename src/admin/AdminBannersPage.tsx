@@ -428,7 +428,7 @@ export const AdminBannersPage: React.FC = () => {
               <Megaphone className="w-12 h-12 text-gray-300 mx-auto mb-3" />
               <h3 className="text-sm font-bold text-gray-800">No Running Notices Yet</h3>
               <p className="text-xs text-gray-500 max-w-sm mx-auto mt-1 mb-4">
-                Add announcements to run continuously above the header (e.g. Free delivery promos, coupons, or festive notices).
+                Add announcements to run continuously above the header (e.g. Free delivery promos, herbal launches, or festive notices).
               </p>
               <button
                 type="button"

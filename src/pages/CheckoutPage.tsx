@@ -37,10 +37,6 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({ cart, onRefreshCart 
     isDefault: true
   });
 
-  // Coupon in Checkout
-  const [couponCode, setCouponCode] = useState('');
-  const [couponMessage, setCouponMessage] = useState('');
-
   // Payment Selection
   const [paymentMethod, setPaymentMethod] = useState<'UPI' | 'Card' | 'Netbanking' | 'Cash on delivery'>('UPI');
   const [selectedUpiApp, setSelectedUpiApp] = useState('Google Pay');
@@ -132,20 +128,6 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({ cart, onRefreshCart 
     }
   };
 
-  const handleApplyCoupon = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!couponCode.trim()) return;
-    try {
-      const res = await api.applyCoupon(couponCode.trim());
-      if (res.success) {
-        setCouponMessage(`Coupon applied: Rs. ${res.data.couponDiscount} saved`);
-        onRefreshCart();
-      }
-    } catch (err: any) {
-      setCouponMessage(err.message || 'Invalid coupon');
-    }
-  };
-
   const handlePlaceOrder = async () => {
     if (!selectedAddressId) {
       alert('Please select or add a delivery address');
@@ -177,7 +159,7 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({ cart, onRefreshCart 
   const isCod = paymentMethod === 'Cash on delivery';
   const codFee = isCod ? 49 : 0;
   const deliveryFee = cart?.deliveryFee || 0;
-  const grandTotal = Math.max(0, (cart?.subtotal || 0) - (cart?.couponDiscount || 0) + deliveryFee + codFee);
+  const grandTotal = Math.max(0, (cart?.subtotal || 0) + deliveryFee + codFee);
 
   return (
     <div className="min-h-screen bg-[#F0F4EF] pb-24 md:pb-12">
@@ -485,31 +467,6 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({ cart, onRefreshCart 
                 <span className="text-emerald-800 font-semibold">COD available</span>
               </div>
             </div>
-
-            {/* Coupon Code Card matching m-checkout-delivery.png */}
-            <div className="bg-white rounded-xl border border-gray-200 p-5 shadow-xs">
-              <h3 className="text-sm font-bold text-gray-900 mb-2.5">Coupon code</h3>
-              <form onSubmit={handleApplyCoupon} className="flex gap-2">
-                <input
-                  type="text"
-                  placeholder="Enter code (e.g. AYURVEDA10)"
-                  value={couponCode}
-                  onChange={(e) => setCouponCode(e.target.value.toUpperCase())}
-                  className="flex-1 px-3 py-2 border border-gray-300 rounded-lg text-sm uppercase focus:ring-1 focus:ring-[#174E37] outline-none"
-                />
-                <button
-                  type="submit"
-                  className="px-5 py-2 border border-[#174E37] text-[#174E37] hover:bg-emerald-50 rounded-lg text-sm font-bold transition-colors"
-                >
-                  Apply
-                </button>
-              </form>
-              {couponMessage && (
-                <div className="text-xs text-emerald-800 font-semibold mt-2">
-                  {couponMessage}
-                </div>
-              )}
-            </div>
           </div>
         )}
 
@@ -700,12 +657,6 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({ cart, onRefreshCart 
                 <span>Subtotal</span>
                 <span>Rs. {cart?.subtotal || 0}</span>
               </div>
-              {cart?.couponDiscount > 0 && (
-                <div className="flex justify-between text-emerald-800 font-semibold">
-                  <span>Coupon discount</span>
-                  <span>- Rs. {cart.couponDiscount}</span>
-                </div>
-              )}
               <div className="flex justify-between text-gray-600">
                 <span>Delivery fee</span>
                 <span>{deliveryFee === 0 ? 'FREE' : `Rs. ${deliveryFee}`}</span>

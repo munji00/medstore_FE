@@ -12,11 +12,6 @@ export const OrderTrackingPage: React.FC = () => {
   const [loading, setLoading] = useState(true);
   const [showInvoiceModal, setShowInvoiceModal] = useState(false);
 
-  // Return Dialog State
-  const [showReturnModal, setShowReturnModal] = useState(false);
-  const [returnReason, setReturnReason] = useState('Damaged or opened seal upon delivery');
-  const [submittingReturn, setSubmittingReturn] = useState(false);
-
   // Cancel Dialog State
   const [showCancelModal, setShowCancelModal] = useState(false);
   const [cancelReason, setCancelReason] = useState('Ordered by mistake');
@@ -76,33 +71,6 @@ export const OrderTrackingPage: React.FC = () => {
     }
   };
 
-  const handleSubmitReturn = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!order) return;
-    setSubmittingReturn(true);
-    try {
-      const returnPayload = {
-        orderId: order.id,
-        items: order.items.map((i: any) => ({
-          productId: i.productId,
-          productName: i.name,
-          quantity: i.quantity,
-          price: i.price
-        })),
-        reason: returnReason
-      };
-      const res = await api.createReturn(returnPayload);
-      if (res.success) {
-        alert('Return request placed successfully. Reverse pickup will be arranged.');
-        setShowReturnModal(false);
-      }
-    } catch (err: any) {
-      alert(err.message || 'Failed to submit return request');
-    } finally {
-      setSubmittingReturn(false);
-    }
-  };
-
   if (loading) {
     return (
       <div className="max-w-4xl mx-auto px-4 md:px-8 py-12">
@@ -130,9 +98,7 @@ export const OrderTrackingPage: React.FC = () => {
   }
 
   const isCancelled = order.status === 'Cancelled';
-  const isDelivered = order.status === 'Delivered';
   const canCancel = ['Pending payment', 'Confirmed', 'Packed'].includes(order.status);
-  const canReturn = isDelivered && order.items.some((i: any) => i.isReturnable);
 
   return (
     <div className="max-w-3xl mx-auto px-4 md:px-8 py-4 md:py-6 pb-24 md:pb-12">

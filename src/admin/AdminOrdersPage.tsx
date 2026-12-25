@@ -771,7 +771,7 @@ export const AdminOrdersPage: React.FC = () => {
                   onChange={(e) => setRestock(e.target.checked)}
                   className="rounded text-[#174E37] focus:ring-[#174E37] w-4 h-4"
                 />
-                <span>Restock items and restore coupon</span>
+                <span>Restock items</span>
               </label>
 
               <label className="flex items-center gap-2.5 cursor-pointer">
