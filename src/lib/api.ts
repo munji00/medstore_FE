@@ -88,6 +88,24 @@ export function setCurrentUser(user: any): void {
 }
 
 const PLACED_ORDERS_KEY = 'medstore_placed_orders';
+const DELIVERY_PINCODE_KEY = 'medstore_delivery_pincode';
+
+export function getSavedDeliveryPincode(): string {
+  try {
+    const raw = String(localStorage.getItem(DELIVERY_PINCODE_KEY) || '').replace(/\D/g, '').slice(0, 6);
+    return /^\d{6}$/.test(raw) ? raw : '';
+  } catch {
+    return '';
+  }
+}
+
+export function saveDeliveryPincode(pincode?: string | null): void {
+  const clean = typeof pincode === 'string' ? pincode.replace(/\D/g, '').slice(0, 6) : '';
+  if (!/^\d{6}$/.test(clean)) return;
+  try {
+    localStorage.setItem(DELIVERY_PINCODE_KEY, clean);
+  } catch {}
+}
 
 export function getSavedOrderNumbers(): string[] {
   try {
@@ -287,11 +305,49 @@ export const api = {
     };
   },
   checkDelivery: (id: string, pincode: string) => request<{ success: boolean; data: any }>(`/products/${id}/delivery?pincode=${pincode}`),
+  checkPincode: (pincode: string) =>
+    request<{
+      success: boolean;
+      data: {
+        pincode: string;
+        isDeliverable: boolean;
+        estimatedDays: number;
+        expectedDeliveryDate: string;
+        courier: string;
+        deliveryFee: number;
+        codAvailable: boolean;
+      };
+    }>(`/shipping/check-pincode/${encodeURIComponent(pincode.trim())}`),
   getProductReviews: (productId: string) => request<{ success: boolean; data: any[] }>(`/reviews/product/${productId}`),
-  submitReview: (data: { productId: string; userName: string; rating: number; text: string; title?: string }) =>
+  submitReview: (data: { productId: string; userName: string; rating: number; text: string; title?: string; images?: string[] }) =>
     request<{ success: boolean; data: any }>('/reviews', {
       method: 'POST',
       body: JSON.stringify(data)
+    }),
+  presignReviewMedia: (payload: {
+    productId: string;
+    files: Array<{
+      variant?: string;
+      mimeType: string;
+      fileSize: number;
+      width?: number;
+      height?: number;
+      altText?: string;
+      sortOrder?: number;
+      isPrimary?: boolean;
+    }>;
+  }) =>
+    request<{ success: boolean; data: { resourceType: string; resourceId: string; groupId: string; uploads: any[] } }>(
+      '/reviews/media/presign',
+      {
+        method: 'POST',
+        body: JSON.stringify(payload)
+      }
+    ),
+  verifyReviewMedia: (assetIds: string[]) =>
+    request<{ success: boolean; data: { assets: any[] } }>('/reviews/media/verify', {
+      method: 'POST',
+      body: JSON.stringify({ assetIds })
     }),
   markReviewHelpful: (reviewId: string) =>
     request<{ success: boolean; data: any }>(`/reviews/${reviewId}/helpful`, {
@@ -615,7 +671,7 @@ export const api = {
 
   // Cloudflare R2 Direct Media Management
   presignMedia: (payload: {
-    resourceType: 'PRODUCT' | 'COMBO' | 'CATEGORY' | 'BANNER' | 'BRAND';
+    resourceType: 'PRODUCT' | 'COMBO' | 'CATEGORY' | 'BANNER' | 'BRAND' | 'REVIEW';
     resourceId: string;
     groupId?: string;
     isDraft?: boolean;
@@ -643,7 +699,7 @@ export const api = {
       body: JSON.stringify({ assetIds })
     }),
   registerMedia: (payload: {
-    resourceType: 'PRODUCT' | 'COMBO' | 'CATEGORY' | 'BANNER' | 'BRAND';
+    resourceType: 'PRODUCT' | 'COMBO' | 'CATEGORY' | 'BANNER' | 'BRAND' | 'REVIEW';
     resourceId: string;
     groups: Array<{
       groupId?: string;

@@ -1431,7 +1431,7 @@ export const AdminProductsPage: React.FC = () => {
                       className="w-full p-2.5 border border-gray-300 rounded-lg focus:ring-1 focus:ring-[#174E37] outline-none"
                     />
                     <span className="text-[11px] text-gray-400 mt-0.5 block">
-                      Add up to 3 comma-separated highlights shown just above &ldquo;100% Herbal / GMP Certified&rdquo; on the product page (
+                      Add up to 3 comma-separated highlights shown on the product details page (
                       {formData.keyBenefitsText.split(',').map((s) => s.trim()).filter(Boolean).slice(0, 3).length} / 3 points).
                     </span>
                   </div>

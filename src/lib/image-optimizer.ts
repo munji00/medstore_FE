@@ -1,4 +1,4 @@
-export type MediaResourceType = 'PRODUCT' | 'COMBO' | 'CATEGORY' | 'BANNER' | 'BRAND';
+export type MediaResourceType = 'PRODUCT' | 'COMBO' | 'CATEGORY' | 'BANNER' | 'BRAND' | 'REVIEW';
 
 export const ALLOWED_UPLOAD_MIMES = new Set([
   'image/jpeg',
@@ -12,7 +12,8 @@ export const RESOURCE_LIMITS_MB: Record<MediaResourceType, number> = {
   COMBO: 5,
   CATEGORY: 3,
   BANNER: 8,
-  BRAND: 3
+  BRAND: 3,
+  REVIEW: 5
 };
 
 export interface OptimizedVariant {
@@ -51,11 +52,28 @@ function getTargetBreakpoints(resourceType: MediaResourceType): Array<{ name: st
         { name: 'mobile', width: 768, quality: 0.82 },
         { name: 'desktop', width: 1440, quality: 0.85 }
       ];
+    case 'REVIEW':
+      return [
+        { name: '900w', width: 900, quality: 0.82 }
+      ];
   }
 }
 
+function resolveNormalizedMime(file: File): string {
+  const raw = (file.type || '').toLowerCase().trim();
+  if (raw === 'image/jpg') return 'image/jpeg';
+  if (raw) return raw;
+  const lowerName = (file.name || '').toLowerCase();
+  if (lowerName.endsWith('.jpg') || lowerName.endsWith('.jpeg')) return 'image/jpeg';
+  if (lowerName.endsWith('.png')) return 'image/png';
+  if (lowerName.endsWith('.webp')) return 'image/webp';
+  if (lowerName.endsWith('.avif')) return 'image/avif';
+  if (lowerName.endsWith('.svg')) return 'image/svg+xml';
+  return '';
+}
+
 export function validateImageFile(file: File, resourceType: MediaResourceType): void {
-  const mime = (file.type || '').toLowerCase();
+  const mime = resolveNormalizedMime(file);
   if (mime === 'image/svg+xml' || file.name.toLowerCase().endsWith('.svg')) {
     throw new Error('SVG files are not allowed for security reasons. Please upload JPEG, PNG, WebP, or AVIF.');
   }

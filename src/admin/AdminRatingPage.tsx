@@ -1,7 +1,8 @@
 import React, { useState, useEffect } from 'react';
 import { useSearchParams, useNavigate } from 'react-router-dom';
-import { Star, ShieldAlert, History, ArrowLeft, CheckCircle2 } from 'lucide-react';
+import { Star, ShieldAlert, History, ArrowLeft, CheckCircle2, X } from 'lucide-react';
 import { api } from '../lib/api';
+import { ReviewImageUploader } from '../components/ReviewImageUploader';
 
 export const AdminRatingPage: React.FC = () => {
   const [searchParams] = useSearchParams();
@@ -18,8 +19,11 @@ export const AdminRatingPage: React.FC = () => {
   const [dummyUserName, setDummyUserName] = useState('Dr. S. K. Gupta');
   const [labelShown, setLabelShown] = useState('MedStore team review');
   const [internalReason, setInternalReason] = useState('Periodic expert medical evaluation and formulation re-validation');
+  const [reviewImages, setReviewImages] = useState<string[]>([]);
+  const [isUploadingReviewImages, setIsUploadingReviewImages] = useState(false);
   const [saving, setSaving] = useState(false);
   const [notification, setNotification] = useState<string | null>(null);
+  const [lightboxImageUrl, setLightboxImageUrl] = useState<string | null>(null);
 
   useEffect(() => {
     loadCatalog();
@@ -57,6 +61,7 @@ export const AdminRatingPage: React.FC = () => {
 
   const handleProductSelect = (id: string) => {
     setSelectedProductId(id);
+    setReviewImages([]);
     fetchProductDetail(id);
   };
 
@@ -68,6 +73,7 @@ export const AdminRatingPage: React.FC = () => {
 
   const handleSaveRating = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isUploadingReviewImages) return;
     if (!internalReason.trim()) {
       alert('Internal reason is required for compliance audit log.');
       return;
@@ -80,9 +86,12 @@ export const AdminRatingPage: React.FC = () => {
         reviewMessage,
         dummyUserName,
         labelShown,
-        internalReason
+        internalReason,
+        images: reviewImages.length > 0 ? reviewImages : undefined
       };
       await api.overrideProductRating(selectedProductId, payload);
+      setReviewImages([]);
+      setReviewMessage('');
       setNotification('Rating updated and saved to audit log.');
       setTimeout(() => setNotification(null), 3000);
       fetchProductDetail(selectedProductId);
@@ -229,6 +238,16 @@ export const AdminRatingPage: React.FC = () => {
               />
             </div>
 
+            {selectedProductId && (
+              <ReviewImageUploader
+                productId={selectedProductId}
+                uploadScope="admin"
+                value={reviewImages}
+                onChange={setReviewImages}
+                onUploadingChange={setIsUploadingReviewImages}
+              />
+            )}
+
             {/* Post as dummy username */}
             <div>
               <label className="block font-bold text-gray-800 mb-1">
@@ -299,10 +318,14 @@ export const AdminRatingPage: React.FC = () => {
               </button>
               <button
                 type="submit"
-                disabled={saving}
-                className="w-full py-2.5 bg-[#174E37] hover:bg-[#123E2C] text-white rounded-lg font-bold text-xs shadow-2xs transition-colors"
+                disabled={saving || isUploadingReviewImages}
+                className="w-full py-2.5 bg-[#174E37] hover:bg-[#123E2C] disabled:opacity-50 text-white rounded-lg font-bold text-xs shadow-2xs transition-colors"
               >
-                {saving ? 'Saving...' : 'Save rating'}
+                {isUploadingReviewImages
+                  ? 'Uploading photos...'
+                  : saving
+                    ? 'Saving...'
+                    : 'Save rating'}
               </button>
             </div>
           </form>
@@ -335,6 +358,25 @@ export const AdminRatingPage: React.FC = () => {
                     </button>
                   </div>
                   <p className="text-gray-600 text-[11px] leading-relaxed">{rev.text}</p>
+                  {Array.isArray(rev.images) && rev.images.length > 0 && (
+                    <div className="flex flex-wrap gap-1.5 pt-1">
+                      {rev.images.map((imgUrl: string, idx: number) => (
+                        <button
+                          key={`${rev.id}_img_${idx}`}
+                          type="button"
+                          onClick={() => setLightboxImageUrl(imgUrl)}
+                          className="w-12 h-12 rounded-md overflow-hidden border border-gray-200 bg-gray-50 hover:opacity-90 cursor-pointer"
+                          title="Preview review photo"
+                        >
+                          <img
+                            src={imgUrl}
+                            alt={`Review photo ${idx + 1}`}
+                            className="w-full h-full object-cover"
+                          />
+                        </button>
+                      ))}
+                    </div>
+                  )}
                 </div>
               ))}
             </div>
@@ -370,6 +412,28 @@ export const AdminRatingPage: React.FC = () => {
           </div>
         </div>
       </div>
+
+      {lightboxImageUrl && (
+        <div
+          className="fixed inset-0 z-50 bg-black/85 flex items-center justify-center p-4"
+          onClick={() => setLightboxImageUrl(null)}
+        >
+          <button
+            type="button"
+            onClick={() => setLightboxImageUrl(null)}
+            className="absolute top-4 right-4 w-9 h-9 rounded-full bg-white/15 hover:bg-white/25 text-white flex items-center justify-center cursor-pointer"
+            aria-label="Close photo preview"
+          >
+            <X className="w-5 h-5" />
+          </button>
+          <img
+            src={lightboxImageUrl}
+            alt="Full size review photo"
+            className="max-w-full max-h-[85vh] rounded-xl object-contain shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          />
+        </div>
+      )}
     </div>
   );
 };

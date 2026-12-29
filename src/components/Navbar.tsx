@@ -7,13 +7,19 @@ import { NoticeBar } from './NoticeBar';
 interface NavbarProps {
   cartCount: number;
   onOpenCart: () => void;
+  showSearchButton?: boolean;
+  isSearchOpen?: boolean;
+  onToggleSearch?: () => void;
   categories?: any[];
   onSelectCategory?: (category: string) => void;
 }
 
 export const Navbar: React.FC<NavbarProps> = ({
   cartCount,
-  onOpenCart
+  onOpenCart,
+  showSearchButton = false,
+  isSearchOpen = false,
+  onToggleSearch
 }) => {
   const navigate = useNavigate();
   const [searchQuery, setSearchQuery] = useState('');
@@ -81,66 +87,103 @@ export const Navbar: React.FC<NavbarProps> = ({
             />
           </Link>
 
-          {/* Search Bar in the middle between logo and cart/user icons (Desktop only, hidden on mobile) */}
-          <div ref={searchRef} className="hidden md:block relative flex-1 min-w-0 max-w-xl mx-4">
-            <form onSubmit={handleSearchSubmit} className="relative w-full">
-              <input
-                type="text"
-                placeholder="Search medicines, brands..."
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                onFocus={() => suggestions.length > 0 && setShowSuggestions(true)}
-                className="w-full bg-[#FAF9F6] border border-gray-300 hover:border-gray-400 text-gray-900 placeholder-gray-500 rounded-lg py-1.5 md:py-2 pl-3 md:pl-4 pr-9 text-xs md:text-sm focus:outline-none focus:bg-white focus:border-[#174E37] focus:ring-1 focus:ring-[#174E37] transition-all shadow-2xs"
-              />
-              <button
-                type="submit"
-                className="absolute right-2 top-1/2 -translate-y-1/2 text-gray-400 hover:text-[#174E37] p-1"
-                title="Search"
+          {/* Optional Desktop Inline Search Bar shown with smooth transition when Search icon is toggled */}
+          <div className="flex-1 min-w-0 flex justify-center">
+            {showSearchButton && (
+              <div
+                ref={searchRef}
+                className={`hidden md:block relative w-full transition-all duration-300 ease-in-out ${
+                  isSearchOpen
+                    ? 'max-w-xl opacity-100 translate-y-0 mx-4'
+                    : 'max-w-0 opacity-0 -translate-y-1 mx-0 pointer-events-none overflow-hidden'
+                }`}
+                aria-hidden={!isSearchOpen}
               >
-                <Search className="w-3.5 h-3.5 md:w-4 md:h-4" />
-              </button>
-            </form>
-
-            {/* Autosuggest Dropdown */}
-            {showSuggestions && suggestions.length > 0 && (
-              <div className="absolute top-full left-0 right-0 mt-1 bg-white rounded-lg shadow-xl border border-gray-100 py-1.5 z-50 overflow-hidden">
-                <div className="px-3 py-1 text-xs font-semibold text-gray-400 uppercase tracking-wider">
-                  Medicines & Products
-                </div>
-                {suggestions.map((item) => (
+                <form onSubmit={handleSearchSubmit} className="relative w-full">
+                  <input
+                    type="text"
+                    placeholder="Search medicines, brands..."
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    onFocus={() => suggestions.length > 0 && setShowSuggestions(true)}
+                    tabIndex={isSearchOpen ? 0 : -1}
+                    className="w-full bg-[#FAF9F6] border border-gray-300 hover:border-gray-400 text-gray-900 placeholder-gray-500 rounded-lg py-1.5 md:py-2 pl-3 md:pl-4 pr-9 text-xs md:text-sm focus:outline-none focus:bg-white focus:border-[#174E37] focus:ring-1 focus:ring-[#174E37] transition-all shadow-2xs"
+                  />
                   <button
-                    key={item.id}
-                    type="button"
-                    onClick={() => {
-                      setShowSuggestions(false);
-                      setSearchQuery('');
-                      navigate(`/product/${item.slug}`);
-                    }}
-                    className="w-full px-3 py-2 text-left hover:bg-gray-50 flex items-center justify-between text-xs md:text-sm transition-colors"
+                    type="submit"
+                    tabIndex={isSearchOpen ? 0 : -1}
+                    className="absolute right-2 top-1/2 -translate-y-1/2 text-gray-400 hover:text-[#174E37] p-1"
+                    title="Search"
                   >
-                    <div className="flex items-center gap-2.5 truncate">
-                      <img
-                        src={item.image || '/dummy-product.jpg'}
-                        alt=""
-                        className="w-7 h-7 object-contain rounded bg-gray-100 flex-shrink-0"
-                        onError={(e) => { (e.target as HTMLImageElement).src = '/dummy-product.jpg'; }}
-                      />
-                      <div className="truncate">
-                        <div className="font-medium text-gray-900 truncate">{item.name}</div>
-                        <div className="text-[11px] text-gray-500 truncate">{item.category}</div>
-                      </div>
-                    </div>
-                    <div className="font-semibold text-[#174E37] text-xs md:text-sm ml-2 flex-shrink-0">
-                      Rs. {item.price}
-                    </div>
+                    <Search className="w-3.5 h-3.5 md:w-4 md:h-4" />
                   </button>
-                ))}
+                </form>
+
+                {/* Autosuggest Dropdown */}
+                {isSearchOpen && showSuggestions && suggestions.length > 0 && (
+                  <div className="absolute top-full left-0 right-0 mt-1 bg-white rounded-lg shadow-xl border border-gray-100 py-1.5 z-50 overflow-hidden">
+                    <div className="px-3 py-1 text-xs font-semibold text-gray-400 uppercase tracking-wider">
+                      Medicines & Products
+                    </div>
+                    {suggestions.map((item) => (
+                      <button
+                        key={item.id}
+                        type="button"
+                        onClick={() => {
+                          setShowSuggestions(false);
+                          setSearchQuery('');
+                          navigate(`/product/${item.slug}`);
+                        }}
+                        className="w-full px-3 py-2 text-left hover:bg-gray-50 flex items-center justify-between text-xs md:text-sm transition-colors"
+                      >
+                        <div className="flex items-center gap-2.5 truncate">
+                          <img
+                            src={item.image || '/dummy-product.jpg'}
+                            alt=""
+                            className="w-7 h-7 object-contain rounded bg-gray-100 flex-shrink-0"
+                            onError={(e) => { (e.target as HTMLImageElement).src = '/dummy-product.jpg'; }}
+                          />
+                          <div className="truncate">
+                            <div className="font-medium text-gray-900 truncate">{item.name}</div>
+                            <div className="text-[11px] text-gray-500 truncate">{item.category}</div>
+                          </div>
+                        </div>
+                        <div className="font-semibold text-[#174E37] text-xs md:text-sm ml-2 flex-shrink-0">
+                          Rs. {item.price}
+                        </div>
+                      </button>
+                    ))}
+                  </div>
+                )}
               </div>
             )}
           </div>
 
-          {/* Right Icons: User Profile Icon and Shopping Cart with Red Badge */}
+          {/* Right Icons: Optional Search Icon (only on listing page), User Profile Icon and Shopping Cart */}
           <div className="flex items-center gap-1.5 sm:gap-2 flex-shrink-0">
+            {showSearchButton && (
+              <button
+                type="button"
+                onClick={() => {
+                  if (onToggleSearch) {
+                    onToggleSearch();
+                  } else {
+                    navigate('/');
+                  }
+                }}
+                className={`p-1.5 md:p-2 transition-colors rounded-lg flex items-center justify-center ${
+                  isSearchOpen
+                    ? 'text-[#174E37] bg-emerald-50 ring-1 ring-[#174E37]/30'
+                    : 'text-gray-700 hover:text-[#174E37] hover:bg-gray-100'
+                }`}
+                title="Search & Filter"
+                aria-label="Toggle Search and Filters"
+                aria-expanded={isSearchOpen}
+              >
+                <Search className="w-6 h-6 md:w-7 md:h-7" />
+              </button>
+            )}
+
             {/* User Icon linking to /account */}
             <Link
               to="/account"

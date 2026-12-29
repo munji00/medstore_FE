@@ -1,8 +1,35 @@
 import React, { useState, useEffect } from 'react';
-import { useParams, useNavigate, Link } from 'react-router-dom';
-import { ArrowLeft, CheckCircle2, Circle, Clock, FileText, AlertCircle, RefreshCw, ExternalLink } from 'lucide-react';
+import { useParams, useNavigate } from 'react-router-dom';
+import { Check, FileText, RefreshCw, ExternalLink, X } from 'lucide-react';
 import { api, savePlacedOrderNumber } from '../lib/api';
 import { InvoiceModal } from '../components/InvoiceModal';
+
+function formatTrackingTimestamp(raw?: string | null): string {
+  if (!raw || typeof raw !== 'string') return '';
+  const trimmed = raw.trim();
+  if (!trimmed) return '';
+  const parsed = new Date(trimmed);
+  if (Number.isNaN(parsed.getTime())) return trimmed;
+  return parsed.toLocaleString('en-IN', {
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: true
+  });
+}
+
+function stripAwbFromDescription(desc?: string | null, awb?: string | null): string {
+  if (!desc || typeof desc !== 'string') return '';
+  let clean = desc.replace(/\s*\(AWB:\s*[^)]+\)/gi, '');
+  if (awb && awb.trim()) {
+    const escaped = awb.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    clean = clean.replace(new RegExp(`\\s*\\(${escaped}\\)`, 'gi'), '');
+    clean = clean.replace(new RegExp(`\\bAWB:?\\s*${escaped}\\b`, 'gi'), '');
+  }
+  return clean.replace(/\s{2,}/g, ' ').replace(/\s+\./g, '.').trim();
+}
 
 export const OrderTrackingPage: React.FC = () => {
   const { id } = useParams<{ id: string }>();
@@ -12,9 +39,6 @@ export const OrderTrackingPage: React.FC = () => {
   const [loading, setLoading] = useState(true);
   const [showInvoiceModal, setShowInvoiceModal] = useState(false);
 
-  // Cancel Dialog State
-  const [showCancelModal, setShowCancelModal] = useState(false);
-  const [cancelReason, setCancelReason] = useState('Ordered by mistake');
   const [refreshingTracking, setRefreshingTracking] = useState(false);
   const [refreshNotice, setRefreshNotice] = useState<string | null>(null);
 
@@ -38,19 +62,6 @@ export const OrderTrackingPage: React.FC = () => {
       console.error(e);
     } finally {
       setLoading(false);
-    }
-  };
-
-  const handleCancelOrder = async () => {
-    if (!order) return;
-    try {
-      const res = await api.cancelOrder(order.id, cancelReason);
-      if (res.success) {
-        setOrder(res.data);
-        setShowCancelModal(false);
-      }
-    } catch (err: any) {
-      alert(err.message || 'Cannot cancel order');
     }
   };
 
@@ -98,88 +109,141 @@ export const OrderTrackingPage: React.FC = () => {
   }
 
   const isCancelled = order.status === 'Cancelled';
-  const canCancel = ['Pending payment', 'Confirmed', 'Packed'].includes(order.status);
+  const timelineSteps: any[] = Array.isArray(order.timeline) ? order.timeline : [];
 
   return (
-    <div className="max-w-3xl mx-auto px-4 md:px-8 py-4 md:py-6 pb-24 md:pb-12">
-      {/* Breadcrumb matching M4. Order tracking.png */}
-      <nav className="text-xs text-gray-500 mb-2 flex items-center gap-1.5">
-        <Link to="/orders" className="hover:text-gray-800">My orders</Link>
-        <span>/</span>
-        <span className="text-gray-900 font-medium">#{order.orderNumber}</span>
-      </nav>
+    <div className="max-w-3xl mx-auto px-4 md:px-8 py-5 md:py-8 pb-24 md:pb-12">
+      {/* Top tracking reference: show AWB in place of My orders / #orderNumber */}
+      <div className="text-xs text-gray-500 mb-2 flex items-center gap-1.5">
+        {order.awbNumber ? (
+          <>
+            <span>AWB:</span>
+            <span className="font-mono font-semibold text-gray-900">{order.awbNumber}</span>
+          </>
+        ) : (
+          <span className="font-semibold text-gray-900">#{order.orderNumber}</span>
+        )}
+      </div>
 
-      {/* Title & Live updates badge */}
-      <div className="flex items-center justify-between mb-4">
+      {/* Title & Live updates header */}
+      <div className="mb-5">
         <div>
-          <h1 className="text-2xl md:text-3xl font-extrabold text-gray-900 tracking-tight">
+          <h1 className="text-2xl md:text-3xl font-bold text-gray-900 tracking-tight">
             Track your order
           </h1>
-          <div className="flex flex-wrap items-center gap-3 mt-1">
-            <div className="flex items-center gap-1.5 text-xs font-semibold text-emerald-800">
-              <span className="w-2 h-2 rounded-full bg-emerald-600 animate-pulse" />
+          <div className="flex flex-wrap items-center gap-3 mt-1.5">
+            <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#174E37] bg-emerald-50 border border-emerald-200/70 px-2.5 py-0.5 rounded-full">
+              <span className="w-1.5 h-1.5 rounded-full bg-emerald-600 animate-pulse" />
               <span>Live updates on</span>
             </div>
             <button
               type="button"
               onClick={handleRefreshTracking}
               disabled={refreshingTracking}
-              className="inline-flex items-center gap-1 text-xs font-semibold text-[#174E37] hover:underline disabled:opacity-60"
+              className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#174E37] hover:underline disabled:opacity-60 cursor-pointer"
             >
               <RefreshCw className={`w-3.5 h-3.5 ${refreshingTracking ? 'animate-spin' : ''}`} />
               <span>{refreshingTracking ? 'Syncing...' : 'Refresh status'}</span>
             </button>
           </div>
           {refreshNotice && (
-            <p className="text-[11px] text-gray-600 mt-1">{refreshNotice}</p>
+            <p className="text-xs text-gray-600 mt-1.5">{refreshNotice}</p>
           )}
         </div>
-
-        {canCancel && (
-          <button
-            onClick={() => setShowCancelModal(true)}
-            className="text-xs font-bold text-red-600 border border-red-300 hover:bg-red-50 px-3 py-1.5 rounded-lg transition-colors"
-          >
-            Cancel order
-          </button>
-        )}
       </div>
 
       <div className="space-y-4">
-        {/* Card 1: Expected Delivery & Vertical Stepper matching M4 */}
-        <div className="bg-white rounded-xl p-5 md:p-6 border border-gray-200 shadow-xs space-y-5">
-          <div className="text-sm font-bold text-gray-900">
-            Expected delivery: <span className="text-[#174E37]">{order.expectedDeliveryDate || '3-5 business days'}</span>
+        {/* Card 1: Expected Delivery & Clean Vertical Timeline */}
+        <div className="bg-white rounded-xl p-5 md:p-6 border border-gray-200/90 shadow-xs space-y-5">
+          <div className="flex flex-wrap items-center justify-between gap-2 pb-4 border-b border-gray-100">
+            <div className="text-sm font-semibold text-gray-800">
+              Expected delivery:{' '}
+              <span className="font-bold text-[#174E37]">
+                {order.expectedDeliveryDate || '3-5 business days'}
+              </span>
+            </div>
+            {order.placedAt && (
+              <div className="text-xs text-gray-500">
+                Ordered on {formatTrackingTimestamp(order.placedAt)}
+              </div>
+            )}
           </div>
 
-          {/* Stepper matching M4 */}
-          <div className="space-y-6 relative pl-7 before:content-[''] before:absolute before:left-3 before:top-2 before:bottom-2 before:w-0.5 before:bg-gray-200">
-            {order.timeline?.map((step: any, idx: number) => {
-              const isDone = step.completed;
-              const isCurrent = step.isCurrent;
+          {/* Vertical Stepper: simple green checkmarks + centered dotted connectors + dates */}
+          <div>
+            {timelineSteps.map((step: any, idx: number) => {
+              const isDone = Boolean(step.completed);
+              const isCurrent = Boolean(step.isCurrent);
+              const isCancelledStep = String(step.status || '').toLowerCase() === 'cancelled';
+              const isActive = isDone || isCurrent;
+              const nextStep = timelineSteps[idx + 1];
+              const isNextActive = Boolean(nextStep?.completed || nextStep?.isCurrent);
+
+              const rawTimestamp =
+                step.timestamp ||
+                (isActive &&
+                ['order placed', 'confirmed', 'order confirmed'].includes(
+                  String(step.title || step.status || '').toLowerCase()
+                )
+                  ? order.placedAt
+                  : '');
+              const formattedDate = formatTrackingTimestamp(rawTimestamp);
 
               return (
-                <div key={idx} className="relative flex items-start">
-                  {/* Step Dot */}
-                  <div
-                    className={`absolute -left-7 top-0.5 w-5 h-5 rounded-full flex items-center justify-center transition-all ${
-                      isDone || isCurrent
-                        ? 'bg-[#174E37] text-white ring-4 ring-emerald-50'
-                        : 'bg-white border-2 border-gray-300'
-                    }`}
-                  >
-                    {isDone && <CheckCircle2 className="w-3.5 h-3.5" />}
+                <div key={idx} className="flex items-stretch gap-3.5">
+                  {/* Left Track Column: Circle centered horizontally with dotted connector below */}
+                  <div className="w-6 flex-shrink-0 flex flex-col items-center">
+                    <div
+                      className={`w-6 h-6 rounded-full flex items-center justify-center flex-shrink-0 transition-colors ${
+                        isCancelledStep
+                          ? 'bg-red-600 text-white'
+                          : isActive
+                            ? 'bg-emerald-600 text-white'
+                            : 'bg-white border-2 border-gray-300'
+                      }`}
+                    >
+                      {isCancelledStep ? (
+                        <X className="w-3.5 h-3.5 stroke-[2.5]" />
+                      ) : isActive ? (
+                        <Check className="w-3.5 h-3.5 stroke-[2.5]" />
+                      ) : null}
+                    </div>
+
+                    {idx < timelineSteps.length - 1 && (
+                      <div
+                        className={`flex-1 w-0 my-1 min-h-6 border-l-2 border-dotted ${
+                          isDone && isNextActive ? 'border-emerald-600/70' : 'border-gray-300'
+                        }`}
+                      />
+                    )}
                   </div>
 
-                  <div className="flex-1">
-                    <h3 className={`text-sm font-bold ${isDone || isCurrent ? 'text-gray-900' : 'text-gray-400'}`}>
-                      {step.title}
+                  {/* Right Content Column */}
+                  <div className={`flex-1 min-w-0 pt-0.5 ${idx < timelineSteps.length - 1 ? 'pb-5' : 'pb-0.5'}`}>
+                    <h3
+                      className={`text-sm font-semibold leading-tight ${
+                        isCancelledStep
+                          ? 'text-red-700'
+                          : isActive
+                            ? 'text-gray-900'
+                            : 'text-gray-400'
+                      }`}
+                    >
+                      {step.title || step.status}
                     </h3>
-                    {step.description && (
-                      <p className={`text-xs mt-0.5 ${isDone || isCurrent ? 'text-gray-600' : 'text-gray-400'}`}>
-                        {step.description}
-                      </p>
+                    {formattedDate && (
+                      <div className="text-[11px] font-medium text-gray-500 mt-0.5">
+                        {formattedDate}
+                      </div>
                     )}
+                    {(() => {
+                      const cleanDescription = stripAwbFromDescription(step.description, order.awbNumber);
+                      return cleanDescription ? (
+                        <p className={`text-xs mt-0.5 leading-relaxed ${isActive ? 'text-gray-600' : 'text-gray-400'}`}>
+                          {cleanDescription}
+                        </p>
+                      ) : null;
+                    })()}
                   </div>
                 </div>
               );
@@ -187,16 +251,11 @@ export const OrderTrackingPage: React.FC = () => {
           </div>
 
           {/* Courier handover link */}
-          {(order.courierTrackingUrl || order.awbNumber || order.courier) && (
+          {(order.courierTrackingUrl || order.courier) && (
             <div className="pt-2 flex flex-wrap items-center gap-3">
               {order.courier && (
                 <span className="text-xs font-semibold text-gray-700 bg-gray-100 px-2.5 py-1 rounded-full">
                   Courier: {order.courier}
-                </span>
-              )}
-              {order.awbNumber && (
-                <span className="text-xs font-mono text-gray-700 bg-gray-50 border border-gray-200 px-2.5 py-1 rounded-full">
-                  AWB: {order.awbNumber}
                 </span>
               )}
               {order.courierTrackingUrl && (
@@ -298,42 +357,6 @@ export const OrderTrackingPage: React.FC = () => {
       {/* Invoice Modal */}
       {showInvoiceModal && (
         <InvoiceModal isOpen={showInvoiceModal} order={order} onClose={() => setShowInvoiceModal(false)} />
-      )}
-
-      {/* Cancel Order Dialog */}
-      {showCancelModal && (
-        <div className="fixed inset-0 bg-black/60 z-50 flex items-center justify-center p-4">
-          <div className="bg-white rounded-xl max-w-md w-full p-6 space-y-4 shadow-xl">
-            <h3 className="text-lg font-bold text-gray-900">Cancel Order #{order.orderNumber}?</h3>
-            <p className="text-xs text-gray-600">
-              Please select a cancellation reason. Once cancelled, your refund (if paid online) will be processed immediately.
-            </p>
-            <select
-              value={cancelReason}
-              onChange={(e) => setCancelReason(e.target.value)}
-              className="w-full p-2.5 border rounded-lg text-sm bg-white"
-            >
-              <option value="Ordered by mistake">Ordered by mistake</option>
-              <option value="Found cheaper elsewhere">Found cheaper elsewhere</option>
-              <option value="Delivery delayed">Delivery delayed</option>
-              <option value="Doctor changed prescription">Doctor changed prescription</option>
-            </select>
-            <div className="flex justify-end gap-3 pt-2">
-              <button
-                onClick={() => setShowCancelModal(false)}
-                className="px-4 py-2 border rounded-lg text-xs font-semibold text-gray-700 hover:bg-gray-50"
-              >
-                Keep Order
-              </button>
-              <button
-                onClick={handleCancelOrder}
-                className="px-4 py-2 bg-red-600 text-white rounded-lg text-xs font-bold hover:bg-red-700"
-              >
-                Confirm Cancellation
-              </button>
-            </div>
-          </div>
-        </div>
       )}
     </div>
   );

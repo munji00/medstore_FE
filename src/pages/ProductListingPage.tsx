@@ -1,17 +1,20 @@
-import React, { useState, useEffect } from 'react';
-import { useSearchParams, useNavigate, Link } from 'react-router-dom';
-import { Star, SlidersHorizontal, ChevronDown, Search, X, ArrowUpDown } from 'lucide-react';
+import React, { useState, useEffect, useRef } from 'react';
+import { useSearchParams, Link } from 'react-router-dom';
+import { Star, SlidersHorizontal, Search, X, ArrowUpDown } from 'lucide-react';
 import { api } from '../lib/api';
 import { ResponsiveImage } from '../components/ResponsiveImage';
 import { FilterBottomSheet } from '../components/FilterBottomSheet';
 
 interface ProductListingPageProps {
   onAddToCart: (product: any) => void;
+  showSearchAndFilter?: boolean;
 }
 
-export const ProductListingPage: React.FC<ProductListingPageProps> = ({ onAddToCart }) => {
+export const ProductListingPage: React.FC<ProductListingPageProps> = ({
+  onAddToCart,
+  showSearchAndFilter = false
+}) => {
   const [searchParams, setSearchParams] = useSearchParams();
-  const navigate = useNavigate();
 
   const [products, setProducts] = useState<any[]>([]);
   const [totalCount, setTotalCount] = useState<number>(0);
@@ -24,6 +27,16 @@ export const ProductListingPage: React.FC<ProductListingPageProps> = ({ onAddToC
   const [totalPages, setTotalPages] = useState<number>(1);
   const [banners, setBanners] = useState<any[]>([]);
   const [activeBannerIdx, setActiveBannerIdx] = useState<number>(0);
+  const [isBannerPaused, setIsBannerPaused] = useState<boolean>(false);
+  const [isBannerSwiping, setIsBannerSwiping] = useState<boolean>(false);
+  const [bannerDragOffsetPx, setBannerDragOffsetPx] = useState<number>(0);
+  const bannerDragRef = useRef<{
+    startX: number;
+    startY: number;
+    lockedAxis: 'x' | 'y' | null;
+    isPointerDown: boolean;
+    didDrag: boolean;
+  }>({ startX: 0, startY: 0, lockedAxis: null, isPointerDown: false, didDrag: false });
 
   // Categories list dynamically loaded from database
   const [categoriesList, setCategoriesList] = useState<{ name: string; count: number }[]>([]);
@@ -102,12 +115,12 @@ export const ProductListingPage: React.FC<ProductListingPageProps> = ({ onAddToC
   };
 
   useEffect(() => {
-    if (banners.length <= 1) return;
+    if (banners.length <= 1 || isBannerPaused || isBannerSwiping) return;
     const interval = setInterval(() => {
       setActiveBannerIdx(prev => (prev + 1) % banners.length);
     }, 5000);
     return () => clearInterval(interval);
-  }, [banners.length]);
+  }, [banners.length, isBannerPaused, isBannerSwiping, activeBannerIdx]);
 
   const fetchProducts = async () => {
     setLoading(true);
@@ -250,8 +263,17 @@ export const ProductListingPage: React.FC<ProductListingPageProps> = ({ onAddToC
         </div>
       )}
 
-      {/* Mobile Top Controls Row: Filter Icon | Search Bar | Sort Icon (All identical 44px height) */}
-      <div className="md:hidden flex items-center gap-2 mb-4">
+      {/* Mobile Top Controls Row: Smoothly slides/fades open when Search icon is toggled */}
+      <div
+        className={`md:hidden grid transition-all duration-300 ease-in-out ${
+          showSearchAndFilter
+            ? 'grid-rows-[1fr] opacity-100 translate-y-0 mb-4'
+            : 'grid-rows-[0fr] opacity-0 -translate-y-2 mb-0 pointer-events-none'
+        }`}
+        aria-hidden={!showSearchAndFilter}
+      >
+        <div className="overflow-hidden">
+          <div className="flex items-center gap-2 p-1">
         {/* 1. Filter Icon Only */}
         <button
           type="button"
@@ -327,58 +349,172 @@ export const ProductListingPage: React.FC<ProductListingPageProps> = ({ onAddToC
             <span className="absolute -top-1 -right-1 w-2.5 h-2.5 bg-[#174E37] rounded-full ring-2 ring-white" />
           )}
         </div>
+          </div>
+        </div>
       </div>
 
-      {/* Promotional Hero Banners for Product Listing (Mobile Only; Desktop banner hidden for now) */}
+      {/* Promotional Hero Banners for Product Listing (Manual Swipe + Auto-Slide + Hold to Pause) */}
       {banners.length > 0 && !searchQuery && (
         <div className="mb-6 md:hidden">
-          <div className="relative rounded-lg overflow-hidden shadow-2xs border border-gray-200/80 bg-[#1B4D35] group">
-            <div className="relative aspect-[2/1] w-full overflow-hidden bg-[#1B4D35]">
-              {banners.map((b, idx) => {
-                const content = (
-                  <ResponsiveImage
-                    src={b.imageUrl}
-                    srcSet={b.srcSet}
-                    sizes="100vw"
-                    alt={b.title}
-                    priority={idx === 0}
-                    width={1400}
-                    height={700}
-                    className={`w-full h-full object-contain transition-opacity duration-700 absolute inset-0 ${
-                      idx === activeBannerIdx ? 'opacity-100 z-10' : 'opacity-0 z-0 pointer-events-none'
-                    }`}
-                  />
-                );
-
-                if (b.linkUrl) {
-                  const isExternal = b.linkUrl.startsWith('http://') || b.linkUrl.startsWith('https://');
-                  return isExternal ? (
-                    <a
-                      key={b.id}
-                      href={b.linkUrl}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="block w-full h-full"
-                    >
-                      {content}
-                    </a>
-                  ) : (
-                    <Link key={b.id} to={b.linkUrl} className="block w-full h-full">
-                      {content}
-                    </Link>
-                  );
+          <div
+            onTouchStart={(e) => {
+              setIsBannerPaused(true);
+              if (e.touches.length !== 1) return;
+              bannerDragRef.current = {
+                startX: e.touches[0].clientX,
+                startY: e.touches[0].clientY,
+                lockedAxis: null,
+                isPointerDown: true,
+                didDrag: false
+              };
+            }}
+            onTouchMove={(e) => {
+              if (!bannerDragRef.current.isPointerDown || banners.length <= 1 || e.touches.length !== 1) return;
+              const dx = e.touches[0].clientX - bannerDragRef.current.startX;
+              const dy = e.touches[0].clientY - bannerDragRef.current.startY;
+              if (!bannerDragRef.current.lockedAxis) {
+                if (Math.abs(dx) < 6 && Math.abs(dy) < 6) return;
+                bannerDragRef.current.lockedAxis = Math.abs(dx) > Math.abs(dy) ? 'x' : 'y';
+              }
+              if (bannerDragRef.current.lockedAxis === 'x') {
+                setIsBannerSwiping(true);
+                if (Math.abs(dx) > 8) bannerDragRef.current.didDrag = true;
+                const atStart = activeBannerIdx === 0 && dx > 0;
+                const atEnd = activeBannerIdx === banners.length - 1 && dx < 0;
+                setBannerDragOffsetPx(atStart || atEnd ? dx * 0.25 : dx);
+              }
+            }}
+            onTouchEnd={() => {
+              const offset = bannerDragOffsetPx;
+              if (bannerDragRef.current.lockedAxis === 'x' && banners.length > 1) {
+                if (offset < -40) {
+                  setActiveBannerIdx((prev) => (prev === banners.length - 1 ? 0 : prev + 1));
+                } else if (offset > 40) {
+                  setActiveBannerIdx((prev) => (prev === 0 ? banners.length - 1 : prev - 1));
                 }
-                return <div key={b.id} className="w-full h-full">{content}</div>;
-              })}
+              }
+              bannerDragRef.current.isPointerDown = false;
+              bannerDragRef.current.lockedAxis = null;
+              setIsBannerSwiping(false);
+              setBannerDragOffsetPx(0);
+              setIsBannerPaused(false);
+            }}
+            onTouchCancel={() => {
+              bannerDragRef.current.isPointerDown = false;
+              bannerDragRef.current.lockedAxis = null;
+              setIsBannerSwiping(false);
+              setBannerDragOffsetPx(0);
+              setIsBannerPaused(false);
+            }}
+            onMouseDown={(e) => {
+              setIsBannerPaused(true);
+              bannerDragRef.current = {
+                startX: e.clientX,
+                startY: e.clientY,
+                lockedAxis: 'x',
+                isPointerDown: true,
+                didDrag: false
+              };
+            }}
+            onMouseMove={(e) => {
+              if (!bannerDragRef.current.isPointerDown || banners.length <= 1) return;
+              const dx = e.clientX - bannerDragRef.current.startX;
+              if (Math.abs(dx) > 6) {
+                bannerDragRef.current.didDrag = true;
+                setIsBannerSwiping(true);
+                setBannerDragOffsetPx(dx);
+              }
+            }}
+            onMouseUp={() => {
+              const offset = bannerDragOffsetPx;
+              if (bannerDragRef.current.isPointerDown && banners.length > 1) {
+                if (offset < -40) {
+                  setActiveBannerIdx((prev) => (prev === banners.length - 1 ? 0 : prev + 1));
+                } else if (offset > 40) {
+                  setActiveBannerIdx((prev) => (prev === 0 ? banners.length - 1 : prev - 1));
+                }
+              }
+              bannerDragRef.current.isPointerDown = false;
+              bannerDragRef.current.lockedAxis = null;
+              setIsBannerSwiping(false);
+              setBannerDragOffsetPx(0);
+              setIsBannerPaused(false);
+            }}
+            onMouseEnter={() => setIsBannerPaused(true)}
+            onMouseLeave={() => {
+              bannerDragRef.current.isPointerDown = false;
+              bannerDragRef.current.lockedAxis = null;
+              setIsBannerSwiping(false);
+              setBannerDragOffsetPx(0);
+              setIsBannerPaused(false);
+            }}
+            onClickCapture={(e) => {
+              if (bannerDragRef.current.didDrag) {
+                e.preventDefault();
+                e.stopPropagation();
+                bannerDragRef.current.didDrag = false;
+              }
+            }}
+            className="relative rounded-lg overflow-hidden shadow-2xs border border-gray-200/80 bg-[#1B4D35] group touch-pan-y select-none cursor-grab active:cursor-grabbing"
+          >
+            <div className="relative aspect-[2/1] w-full overflow-hidden bg-[#1B4D35]">
+              <div
+                className={`flex h-full w-full ${
+                  isBannerSwiping ? '' : 'transition-transform duration-300 ease-out'
+                }`}
+                style={{
+                  transform: `translate3d(calc(-${activeBannerIdx * 100}% + ${bannerDragOffsetPx}px), 0, 0)`
+                }}
+              >
+                {banners.map((b, idx) => {
+                  const content = (
+                    <ResponsiveImage
+                      src={b.imageUrl}
+                      srcSet={b.srcSet}
+                      sizes="100vw"
+                      alt={b.title}
+                      priority={idx === 0}
+                      width={1400}
+                      height={700}
+                      className="w-full h-full object-contain pointer-events-none"
+                    />
+                  );
+
+                  if (b.linkUrl) {
+                    const isExternal = b.linkUrl.startsWith('http://') || b.linkUrl.startsWith('https://');
+                    return isExternal ? (
+                      <a
+                        key={b.id}
+                        href={b.linkUrl}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="block w-full h-full flex-shrink-0"
+                        draggable={false}
+                      >
+                        {content}
+                      </a>
+                    ) : (
+                      <Link key={b.id} to={b.linkUrl} className="block w-full h-full flex-shrink-0" draggable={false}>
+                        {content}
+                      </Link>
+                    );
+                  }
+                  return (
+                    <div key={b.id} className="w-full h-full flex-shrink-0">
+                      {content}
+                    </div>
+                  );
+                })}
+              </div>
             </div>
 
-            {/* Slider controls if multiple banners */}
+            {/* Manual Slider Controls if multiple banners */}
             {banners.length > 1 && (
               <>
                 <button
                   type="button"
                   onClick={() => setActiveBannerIdx(prev => (prev === 0 ? banners.length - 1 : prev - 1))}
-                  className="absolute left-2.5 top-1/2 -translate-y-1/2 z-20 w-8 h-8 rounded-full bg-white/90 hover:bg-white text-gray-800 flex items-center justify-center shadow-md opacity-0 group-hover:opacity-100 transition-opacity font-bold"
+                  className="absolute left-2 top-1/2 -translate-y-1/2 z-20 w-8 h-8 rounded-full bg-white/85 hover:bg-white text-gray-800 flex items-center justify-center shadow-md transition-opacity font-bold"
                   aria-label="Previous banner"
                 >
                   ‹
@@ -386,7 +522,7 @@ export const ProductListingPage: React.FC<ProductListingPageProps> = ({ onAddToC
                 <button
                   type="button"
                   onClick={() => setActiveBannerIdx(prev => (prev === banners.length - 1 ? 0 : prev + 1))}
-                  className="absolute right-2.5 top-1/2 -translate-y-1/2 z-20 w-8 h-8 rounded-full bg-white/90 hover:bg-white text-gray-800 flex items-center justify-center shadow-md opacity-0 group-hover:opacity-100 transition-opacity font-bold"
+                  className="absolute right-2 top-1/2 -translate-y-1/2 z-20 w-8 h-8 rounded-full bg-white/85 hover:bg-white text-gray-800 flex items-center justify-center shadow-md transition-opacity font-bold"
                   aria-label="Next banner"
                 >
                   ›
@@ -414,9 +550,17 @@ export const ProductListingPage: React.FC<ProductListingPageProps> = ({ onAddToC
         </div>
       )}
 
-      <div className="grid grid-cols-1 md:grid-cols-4 gap-8 items-start">
-        {/* Desktop Left Sidebar Filters (Hidden on Mobile) */}
-        <aside className="hidden md:block bg-white p-5 rounded-lg border border-gray-200/90 shadow-xs space-y-6">
+      <div className="flex flex-col md:flex-row items-start">
+        {/* Desktop Left Sidebar Filters (Smoothly animates in/out when Search icon is toggled) */}
+        <div
+          className={`hidden md:block overflow-hidden flex-shrink-0 transition-all duration-300 ease-in-out ${
+            showSearchAndFilter
+              ? 'md:w-64 lg:w-72 md:mr-8 opacity-100 translate-x-0 max-h-[1400px]'
+              : 'md:w-0 md:mr-0 opacity-0 -translate-x-4 max-h-0 pointer-events-none'
+          }`}
+          aria-hidden={!showSearchAndFilter}
+        >
+          <aside className="w-64 lg:w-72 bg-white p-5 rounded-lg border border-gray-200/90 shadow-xs space-y-6">
           <div className="flex items-center justify-between pb-3 border-b border-gray-100">
             <h2 className="font-bold text-gray-900 text-base">Filters</h2>
             <button
@@ -494,27 +638,39 @@ export const ProductListingPage: React.FC<ProductListingPageProps> = ({ onAddToC
               className="w-full accent-[#174E37] cursor-pointer"
             />
           </div>
-        </aside>
+          </aside>
+        </div>
 
         {/* Product Grid Area */}
-        <main className="md:col-span-3">
-          {/* Desktop Sort Header */}
-          <div className="hidden md:flex items-center justify-between mb-5">
-            <div className="text-xs text-gray-500 font-medium">
-              Page {currentPage} of {totalPages}
-            </div>
-            <div className="flex items-center gap-2 text-sm">
-              <span className="text-gray-500">Sort by:</span>
-              <select
-                value={sortParam}
-                onChange={handleSortChange}
-                className="bg-white border border-gray-300 rounded px-2.5 py-1.5 text-sm font-medium focus:ring-1 focus:ring-[#174E37] outline-none"
-              >
-                <option value="featured">Featured</option>
-                <option value="price_asc">Price: Low to High</option>
-                <option value="price_desc">Price: High to Low</option>
-                <option value="rating_desc">Highest Rated</option>
-              </select>
+        <main className="flex-1 w-full min-w-0 transition-all duration-300">
+          {/* Desktop Sort Header (Smoothly animates in/out when Search & Filter is active) */}
+          <div
+            className={`hidden md:grid transition-all duration-300 ease-in-out ${
+              showSearchAndFilter
+                ? 'grid-rows-[1fr] opacity-100 mb-5'
+                : 'grid-rows-[0fr] opacity-0 mb-0 pointer-events-none'
+            }`}
+            aria-hidden={!showSearchAndFilter}
+          >
+            <div className="overflow-hidden">
+              <div className="flex items-center justify-between py-0.5">
+                <div className="text-xs text-gray-500 font-medium">
+                  Page {currentPage} of {totalPages}
+                </div>
+                <div className="flex items-center gap-2 text-sm">
+                  <span className="text-gray-500">Sort by:</span>
+                  <select
+                    value={sortParam}
+                    onChange={handleSortChange}
+                    className="bg-white border border-gray-300 rounded px-2.5 py-1.5 text-sm font-medium focus:ring-1 focus:ring-[#174E37] outline-none"
+                  >
+                    <option value="featured">Featured</option>
+                    <option value="price_asc">Price: Low to High</option>
+                    <option value="price_desc">Price: High to Low</option>
+                    <option value="rating_desc">Highest Rated</option>
+                  </select>
+                </div>
+              </div>
             </div>
           </div>
 

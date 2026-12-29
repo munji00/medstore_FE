@@ -59,6 +59,7 @@ export async function uploadOptimizedImageToR2(params: {
   file: File;
   resourceType: MediaResourceType;
   resourceId: string;
+  uploadScope?: 'admin' | 'review';
   altText?: string;
   isPrimary?: boolean;
   sortOrder?: number;
@@ -71,6 +72,7 @@ export async function uploadOptimizedImageToR2(params: {
     file,
     resourceType,
     resourceId,
+    uploadScope = 'admin',
     altText,
     isPrimary = false,
     sortOrder = 0,
@@ -85,21 +87,29 @@ export async function uploadOptimizedImageToR2(params: {
 
   try {
     onProgress?.(15);
-    const presignRes = await api.presignMedia({
-      resourceType,
-      resourceId,
-      isDraft,
-      files: optimized.variants.map((v) => ({
-        variant: v.variant,
-        mimeType: v.mimeType,
-        fileSize: v.fileSize,
-        width: v.width,
-        height: v.height,
-        altText,
-        sortOrder,
-        isPrimary
-      }))
-    });
+    const filePayload = optimized.variants.map((v) => ({
+      variant: v.variant,
+      mimeType: v.mimeType,
+      fileSize: v.fileSize,
+      width: v.width,
+      height: v.height,
+      altText,
+      sortOrder,
+      isPrimary
+    }));
+
+    const presignRes =
+      uploadScope === 'review'
+        ? await api.presignReviewMedia({
+            productId: resourceId,
+            files: filePayload
+          })
+        : await api.presignMedia({
+            resourceType,
+            resourceId,
+            isDraft,
+            files: filePayload
+          });
 
     const uploads = presignRes?.data?.uploads || [];
     const groupId = presignRes?.data?.groupId;
@@ -130,7 +140,10 @@ export async function uploadOptimizedImageToR2(params: {
 
     onProgress?.(92);
     const assetIds = uploads.map((u: any) => u.assetId);
-    const verifyRes = await api.verifyMedia(assetIds);
+    const verifyRes =
+      uploadScope === 'review'
+        ? await api.verifyReviewMedia(assetIds)
+        : await api.verifyMedia(assetIds);
     const verifiedAssets = verifyRes?.data?.assets || [];
     if (!verifiedAssets.length) {
       throw new Error('Server failed to verify uploaded R2 objects');
