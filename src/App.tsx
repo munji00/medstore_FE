@@ -1,5 +1,5 @@
 import React, { useState, useEffect, lazy, Suspense } from 'react';
-import { BrowserRouter, Routes, Route, useLocation } from 'react-router-dom';
+import { BrowserRouter, Routes, Route, useLocation, useNavigate } from 'react-router-dom';
 import { Navbar } from './components/Navbar';
 import { Footer } from './components/Footer';
 import { MobileBottomNav } from './components/MobileBottomNav';
@@ -46,14 +46,19 @@ const AdminSettingsPage = lazyPage(() => import('./admin/AdminSettingsPage'), 'A
 
 const AppContent: React.FC = () => {
   const location = useLocation();
+  const navigate = useNavigate();
   const isAdminRoute = location.pathname.startsWith('/admin');
   const isCheckoutRoute = location.pathname === '/checkout';
 
   const [cart, setCart] = useState<any>(null);
   const [isCartOpen, setIsCartOpen] = useState(false);
+  const [isSearchFilterOpen, setIsSearchFilterOpen] = useState(false);
 
   useEffect(() => {
     applyRouteTabMetadata(location.pathname);
+    if (location.pathname !== '/') {
+      setIsSearchFilterOpen(false);
+    }
   }, [location.pathname]);
 
   useEffect(() => {
@@ -91,6 +96,15 @@ const AppContent: React.FC = () => {
     0
   );
 
+  const handleToggleSearch = () => {
+    if (location.pathname !== '/') {
+      setIsSearchFilterOpen(true);
+      navigate('/');
+      return;
+    }
+    setIsSearchFilterOpen((prev) => !prev);
+  };
+
   return (
     <div className="min-h-screen flex flex-col justify-between">
       {/* Show Navbar on customer storefront pages only */}
@@ -98,6 +112,9 @@ const AppContent: React.FC = () => {
         <Navbar
           cartCount={totalCartCount}
           onOpenCart={() => setIsCartOpen(true)}
+          showSearchButton={location.pathname === '/'}
+          isSearchOpen={isSearchFilterOpen}
+          onToggleSearch={handleToggleSearch}
         />
       )}
 
@@ -114,7 +131,12 @@ const AppContent: React.FC = () => {
           {/* Customer Storefront Routes */}
           <Route
             path="/"
-            element={<ProductListingPage onAddToCart={handleAddToCart} />}
+            element={
+              <ProductListingPage
+                onAddToCart={handleAddToCart}
+                showSearchAndFilter={isSearchFilterOpen}
+              />
+            }
           />
           <Route
             path="/product/:slug"

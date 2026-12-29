@@ -23,11 +23,21 @@ import {
   AlertCircle,
   ShoppingBag,
   ArrowRight,
+  Truck,
   X
 } from 'lucide-react';
-import { api } from '../lib/api';
+import {
+  api,
+  getAuthToken,
+  getCurrentUser,
+  getSavedAddressIds,
+  getSavedOrderNumbers,
+  getSavedDeliveryPincode,
+  saveDeliveryPincode
+} from '../lib/api';
 import { launchShiprocketCheckout } from '../lib/shiprocket';
 import { setTabMetadata } from '../lib/seo';
+import { ReviewImageUploader } from '../components/ReviewImageUploader';
 import { ResponsiveImage } from '../components/ResponsiveImage';
 
 interface ProductDetailPageProps {
@@ -78,9 +88,91 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({ onAddToCar
   const [newReviewName, setNewReviewName] = useState('');
   const [newReviewTitle, setNewReviewTitle] = useState('');
   const [newReviewText, setNewReviewText] = useState('');
+  const [newReviewImages, setNewReviewImages] = useState<string[]>([]);
+  const [isUploadingReviewImages, setIsUploadingReviewImages] = useState(false);
   const [isSubmittingReview, setIsSubmittingReview] = useState(false);
   const [reviewSubmitMessage, setReviewSubmitMessage] = useState<string | null>(null);
   const [helpfulVoted, setHelpfulVoted] = useState<Record<string, boolean>>({});
+  const [lightboxImageUrl, setLightboxImageUrl] = useState<string | null>(null);
+
+  // Delivery pincode & ETA state
+  const [deliveryPincode, setDeliveryPincode] = useState<string>(() => getSavedDeliveryPincode());
+  const [pincodeInput, setPincodeInput] = useState('');
+  const [isEditingPincode, setIsEditingPincode] = useState(false);
+  const [checkingDelivery, setCheckingDelivery] = useState(false);
+  const [deliveryEstimate, setDeliveryEstimate] = useState<{
+    pincode: string;
+    isDeliverable: boolean;
+    expectedDeliveryDate?: string;
+    courier?: string;
+  } | null>(null);
+  const [pincodeError, setPincodeError] = useState<string | null>(null);
+
+  const lookupDeliveryEstimate = async (pin: string, persist = true) => {
+    const clean = pin.replace(/\D/g, '').slice(0, 6);
+    if (!/^\d{6}$/.test(clean)) {
+      setPincodeError('Enter a valid 6-digit pincode');
+      return;
+    }
+
+    setCheckingDelivery(true);
+    setPincodeError(null);
+    try {
+      const res = await api.checkPincode(clean);
+      if (res?.success && res.data) {
+        setDeliveryEstimate(res.data);
+        setDeliveryPincode(clean);
+        setIsEditingPincode(false);
+        if (persist) saveDeliveryPincode(clean);
+      } else {
+        setPincodeError('Could not check delivery for this pincode');
+      }
+    } catch {
+      setPincodeError('Could not check delivery for this pincode');
+    } finally {
+      setCheckingDelivery(false);
+    }
+  };
+
+  useEffect(() => {
+    let active = true;
+    const initUserPincode = async () => {
+      const savedLocal = getSavedDeliveryPincode();
+      const currentUserPin = String(getCurrentUser()?.pincode || '').replace(/\D/g, '').slice(0, 6);
+      let resolvedPin = savedLocal || (/^\d{6}$/.test(currentUserPin) ? currentUserPin : '');
+
+      const hasAddressSource = Boolean(
+        getAuthToken() || getSavedAddressIds().length > 0 || getSavedOrderNumbers().length > 0
+      );
+      if (hasAddressSource) {
+        try {
+          const addrRes = await api.getAddresses();
+          const list = Array.isArray(addrRes?.data) ? addrRes.data : [];
+          const preferred = list.find((a: any) => a?.isDefault) || list[0];
+          const addrPin = String(preferred?.pincode || '').replace(/\D/g, '').slice(0, 6);
+          if (/^\d{6}$/.test(addrPin)) {
+            resolvedPin = resolvedPin || addrPin;
+          }
+        } catch {
+          // Ignore address lookup errors for guest views
+        }
+      }
+
+      if (!active || !/^\d{6}$/.test(resolvedPin)) return;
+      setDeliveryPincode(resolvedPin);
+      await lookupDeliveryEstimate(resolvedPin, false);
+    };
+
+    initUserPincode();
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const handleCheckPincodeSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    await lookupDeliveryEstimate(pincodeInput, true);
+  };
 
   useEffect(() => {
     if (slug) {
@@ -158,7 +250,7 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({ onAddToCar
 
   const handleReviewSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!product || !newReviewName.trim() || !newReviewText.trim()) return;
+    if (!product || !newReviewName.trim() || !newReviewText.trim() || isUploadingReviewImages) return;
     setIsSubmittingReview(true);
     try {
       const res = await api.submitReview({
@@ -166,7 +258,8 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({ onAddToCar
         userName: newReviewName.trim(),
         title: newReviewTitle.trim() || undefined,
         rating: newReviewRating,
-        text: newReviewText.trim()
+        text: newReviewText.trim(),
+        images: newReviewImages.length > 0 ? newReviewImages : undefined
       });
       if (res.success) {
         setReviewSubmitMessage('Thank you! Your verified review has been submitted.');
@@ -184,6 +277,7 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({ onAddToCar
           setNewReviewName('');
           setNewReviewTitle('');
           setNewReviewText('');
+          setNewReviewImages([]);
           setNewReviewRating(5);
         }, 1500);
       }
@@ -398,27 +492,18 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({ onAddToCar
             }}
             className="relative aspect-square w-full bg-white rounded-2xl border border-gray-200/80 shadow-2xs overflow-hidden group touch-pan-y select-none"
           >
-            {/* Overlay Badges */}
-            <div className="absolute top-1 left-1 z-10 flex flex-col gap-1.5 items-start">
-              <span className="bg-[#174E37] text-white text-[10px] font-bold px-2.5 py-1 rounded-full uppercase tracking-wider flex items-center gap-1 shadow-xs">
-                <Leaf className="w-3 h-3 text-emerald-300" />
-                <span>100% Ayurvedic</span>
-              </span>
-              {effectiveDiscountPercent > 0 && (
+            {/* Overlay Discount Badge Only (100% Ayurvedic & In Stock badges removed) */}
+            {effectiveDiscountPercent > 0 && (
+              <div className="absolute top-2.5 left-2.5 z-10">
                 <span className="bg-amber-300 text-gray-950 text-[10px] font-black px-2 py-0.5 rounded shadow-xs">
                   {effectiveDiscountPercent}% OFF
                 </span>
-              )}
-            </div>
+              </div>
+            )}
 
-            {isOutOfStock ? (
+            {isOutOfStock && (
               <div className="absolute top-3 right-3 z-10 bg-red-600 text-white font-bold px-2.5 py-1 rounded-full text-xs shadow-xs">
                 Out of Stock
-              </div>
-            ) : (
-              <div className="absolute top-3 right-3 z-10 bg-emerald-50 text-emerald-800 border border-emerald-200 font-semibold px-2 py-0.5 rounded-full text-[10px] flex items-center gap-1">
-                <CheckCircle2 className="w-3 h-3 text-emerald-600" />
-                <span>In Stock & Ready</span>
               </div>
             )}
 
@@ -434,7 +519,7 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({ onAddToCar
               {allImages.map((imgUrl, idx) => (
                 <div
                   key={`${imgUrl}-${idx}`}
-                  className="w-full h-full flex-shrink-0 flex items-center justify-center p-2"
+                  className="w-full h-full flex-shrink-0 flex items-center justify-center"
                 >
                   <ResponsiveImage
                     src={imgUrl}
@@ -561,6 +646,82 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({ onAddToCar
               )}
             </div>
           </div>
+
+          {/* Compact Delivery ETA / Pincode Check (1-2 lines max, right above Key Benefits) */}
+          {!isEditingPincode && deliveryPincode ? (
+            <div className="flex items-center justify-between gap-2 text-xs text-gray-700 bg-[#F7F9F6] border border-gray-200/80 rounded-lg px-3 py-2">
+              <div className="flex items-center gap-1.5 min-w-0">
+                <Truck className="w-3.5 h-3.5 text-[#174E37] shrink-0" />
+                {checkingDelivery ? (
+                  <span className="text-gray-600 truncate">Checking delivery to {deliveryPincode}...</span>
+                ) : deliveryEstimate?.isDeliverable === false ? (
+                  <span className="text-red-600 font-medium truncate">
+                    Not deliverable to {deliveryPincode}
+                  </span>
+                ) : (
+                  <span className="truncate">
+                    Expected delivery by{' '}
+                    <strong className="font-semibold text-[#174E37]">
+                      {deliveryEstimate?.expectedDeliveryDate || '3-5 business days'}
+                    </strong>{' '}
+                    <span className="text-gray-500">({deliveryPincode})</span>
+                  </span>
+                )}
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setPincodeInput(deliveryPincode);
+                  setPincodeError(null);
+                  setIsEditingPincode(true);
+                }}
+                className="text-[11px] font-semibold text-[#174E37] hover:underline shrink-0 cursor-pointer"
+              >
+                Change
+              </button>
+            </div>
+          ) : (
+            <form onSubmit={handleCheckPincodeSubmit} className="space-y-1">
+              <div className="flex items-center gap-1.5">
+                <Truck className="w-3.5 h-3.5 text-[#174E37] shrink-0" />
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  maxLength={6}
+                  value={pincodeInput}
+                  onChange={(e) => {
+                    setPincodeInput(e.target.value.replace(/\D/g, '').slice(0, 6));
+                    if (pincodeError) setPincodeError(null);
+                  }}
+                  placeholder="Enter 6-digit pincode for delivery date"
+                  className="h-8 flex-1 min-w-0 px-2.5 text-xs bg-white border border-gray-300 rounded-md focus:outline-none focus:border-[#174E37] focus:ring-1 focus:ring-[#174E37]"
+                  aria-label="Enter delivery pincode"
+                />
+                <button
+                  type="submit"
+                  disabled={checkingDelivery || pincodeInput.length !== 6}
+                  className="h-8 px-3 bg-[#174E37] hover:bg-[#123E2C] disabled:opacity-50 text-white text-xs font-semibold rounded-md transition-colors shrink-0 cursor-pointer"
+                >
+                  {checkingDelivery ? 'Checking...' : 'Check'}
+                </button>
+                {deliveryPincode && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setIsEditingPincode(false);
+                      setPincodeError(null);
+                    }}
+                    className="text-[11px] font-medium text-gray-500 hover:text-gray-800 px-1 shrink-0 cursor-pointer"
+                  >
+                    Cancel
+                  </button>
+                )}
+              </div>
+              {pincodeError && (
+                <p className="text-[11px] text-red-600 pl-5 leading-tight">{pincodeError}</p>
+              )}
+            </form>
+          )}
 
           {/* Key Benefits (Up to 3 points from Admin) */}
           {(() => {
@@ -768,36 +929,103 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({ onAddToCar
             </div>
           </div>
 
-          {/* Quality & Trust Badges Strip (Matching Reference Image) */}
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-3 border-t border-gray-100">
-            <div className="flex items-center gap-2 p-2 rounded-lg bg-emerald-50/70 border border-emerald-100/80 text-center">
-              <Leaf className="w-4 h-4 text-[#174E37] flex-shrink-0" />
-              <div className="text-[10px] leading-tight">
-                <span className="font-bold text-gray-900 block">100% Herbal</span>
-                <span className="text-gray-500">Pure Extracts</span>
+          {/* Call to Place Order Section (replaces certification badges) */}
+          <div className="bg-white border border-gray-200 rounded-2xl p-2 sm:p-5 space-y-4 shadow-2xs">
+            <div className="text-center sm:text-left">
+              <h3 className="text-base sm:text-lg font-bold text-gray-900 tracking-tight">
+                Any Doubts? Book Your Free Consultation
+              </h3>
+              <p className="text-xs sm:text-sm text-gray-600 mt-0.5">
+                Our Expert's Here To Assist You (10 AM – 7 PM)
+              </p>
+            </div>
+
+            {/* Horizontally Centered 3-Step Flow */}
+            <div className="relative max-w-md mx-auto py-1">
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute top-8 sm:top-9 left-[16.666%] right-[16.666%] flex items-center"
+              >
+                <div className="w-full border-t-2 border-dashed border-[#174E37]/40" />
+                <span className="absolute left-1/4 -translate-x-1/2 w-5 h-5 rounded-full bg-[#174E37] text-white flex items-center justify-center shadow-2xs">
+                  <ChevronRight className="w-3.5 h-3.5" />
+                </span>
+                <span className="absolute left-3/4 -translate-x-1/2 w-5 h-5 rounded-full bg-[#174E37] text-white flex items-center justify-center shadow-2xs">
+                  <ChevronRight className="w-3.5 h-3.5" />
+                </span>
+              </div>
+
+              <div className="grid grid-cols-3 gap-2 items-start relative z-10">
+                <div className="flex flex-col items-center text-center">
+                  <div className="relative w-16 h-16 sm:w-18 sm:h-18 rounded-full bg-gradient-to-br from-emerald-50 via-white to-amber-50 border-2 border-[#174E37]/25 flex items-center justify-center shadow-xs">
+                    <svg className="w-10 h-10 sm:w-11 sm:h-11" viewBox="0 0 64 64" fill="none">
+                      <circle cx="32" cy="32" r="28" fill="#ECFDF5" />
+                      <path d="M13 53c0-9 7.2-15 16-15s16 6 16 15" fill="#174E37" />
+                      <path d="M24 38l5 6 5-6" fill="#FDE68A" />
+                      <circle cx="29" cy="24" r="9" fill="#F5CBA7" />
+                      <path d="M20 22c0-5.5 4.2-9.5 9.5-9.5 4.8 0 8.5 3.3 8.8 8.2-2.2-1.8-4.8-2.4-8.8-2.2-3.8.2-6.8 1.5-9.5 3.5Z" fill="#1F2937" />
+                      <path d="M26 27c1.5 1.5 4.5 1.5 6 0" stroke="#7C2D12" strokeWidth="1.7" strokeLinecap="round" />
+                      <rect x="36.5" y="19" width="9" height="16" rx="2.5" fill="#111827" stroke="#FBBF24" strokeWidth="1.5" />
+                      <rect x="38.5" y="21.5" width="5" height="9.5" rx="1" fill="#FDE68A" />
+                      <path d="M48.5 21a7 7 0 0 1 0 10" stroke="#174E37" strokeWidth="2" strokeLinecap="round" />
+                      <path d="M52 18a11 11 0 0 1 0 16" stroke="#F59E0B" strokeWidth="2" strokeLinecap="round" />
+                    </svg>
+                    <span className="absolute -top-1 -right-1 w-5 h-5 rounded-full bg-amber-300 text-gray-950 text-[10px] font-semibold flex items-center justify-center border border-white shadow-2xs">
+                      1
+                    </span>
+                  </div>
+                  <span className="mt-2 text-xs sm:text-sm text-gray-800 font-medium leading-tight">Quick Call</span>
+                </div>
+
+                <div className="flex flex-col items-center text-center">
+                  <div className="relative w-16 h-16 sm:w-18 sm:h-18 rounded-full bg-gradient-to-br from-emerald-50 via-white to-amber-50 border-2 border-[#174E37]/25 flex items-center justify-center shadow-xs">
+                    <svg className="w-10 h-10 sm:w-11 sm:h-11" viewBox="0 0 64 64" fill="none">
+                      <circle cx="32" cy="32" r="28" fill="#ECFDF5" />
+                      <path d="M15 53c0-8.5 7.5-14.5 17-14.5s17 6 17 14.5" fill="#1E6B4B" />
+                      <rect x="23" y="38" width="18" height="15" rx="2.5" fill="#FFFFFF" stroke="#174E37" strokeWidth="1.6" />
+                      <path d="M27.5 45.5l2.8 2.8 5.5-5.5" stroke="#174E37" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
+                      <circle cx="32" cy="24.5" r="8.5" fill="#F5CBA7" />
+                      <path d="M23.5 23c0-5 3.8-9 8.5-9s8.5 4 8.5 9c-2-1.8-5-2.5-8.5-2.5s-6.5.7-8.5 2.5Z" fill="#1F2937" />
+                      <path d="M22 25v-2a10 10 0 0 1 20 0v2" stroke="#111827" strokeWidth="2.2" strokeLinecap="round" />
+                      <rect x="19.5" y="23" width="4" height="7" rx="2" fill="#FBBF24" stroke="#111827" strokeWidth="1.2" />
+                      <rect x="40.5" y="23" width="4" height="7" rx="2" fill="#FBBF24" stroke="#111827" strokeWidth="1.2" />
+                      <path d="M42 29.5c0 3-2.5 4.2-6.5 4.2" stroke="#111827" strokeWidth="1.6" strokeLinecap="round" />
+                    </svg>
+                    <span className="absolute -top-1 -right-1 w-5 h-5 rounded-full bg-amber-300 text-gray-950 text-[10px] font-semibold flex items-center justify-center border border-white shadow-2xs">
+                      2
+                    </span>
+                  </div>
+                  <span className="mt-2 text-xs sm:text-sm text-gray-800 font-medium leading-tight">Confirm Items</span>
+                </div>
+
+                <div className="flex flex-col items-center text-center">
+                  <div className="relative w-16 h-16 sm:w-18 sm:h-18 rounded-full bg-gradient-to-br from-emerald-50 via-white to-amber-50 border-2 border-[#174E37]/25 flex items-center justify-center shadow-xs">
+                    <svg className="w-10 h-10 sm:w-11 sm:h-11" viewBox="0 0 64 64" fill="none">
+                      <circle cx="32" cy="32" r="28" fill="#ECFDF5" />
+                      <path d="M11 26h7M9 32h6M12 38h5" stroke="#174E37" strokeWidth="2" strokeLinecap="round" opacity="0.55" />
+                      <rect x="19" y="21" width="26" height="24" rx="3.5" fill="#D99B52" stroke="#92400E" strokeWidth="1.6" />
+                      <path d="M19 29h26" stroke="#92400E" strokeWidth="1.5" />
+                      <rect x="29" y="21" width="6" height="10" fill="#FDE68A" />
+                      <path d="M27 38c3-4 8-4 10-1-2 3-7 4-10 1Z" fill="#174E37" />
+                      <circle cx="45" cy="44" r="8" fill="#174E37" stroke="#FFFFFF" strokeWidth="2" />
+                      <path d="M41.5 44l2.3 2.3 4.4-4.5" stroke="#FDE68A" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+                    </svg>
+                    <span className="absolute -top-1 -right-1 w-5 h-5 rounded-full bg-amber-300 text-gray-950 text-[10px] font-semibold flex items-center justify-center border border-white shadow-2xs">
+                      3
+                    </span>
+                  </div>
+                  <span className="mt-2 text-xs sm:text-sm text-gray-800 font-medium leading-tight">Fast Delivery</span>
+                </div>
               </div>
             </div>
-            <div className="flex items-center gap-2 p-2 rounded-lg bg-emerald-50/70 border border-emerald-100/80 text-left">
-              <Award className="w-4 h-4 text-[#174E37] flex-shrink-0" />
-              <div className="text-[10px] leading-tight">
-                <span className="font-bold text-gray-900 block">GMP Certified</span>
-                <span className="text-gray-500">Quality Tested</span>
-              </div>
-            </div>
-            <div className="flex items-center gap-2 p-2 rounded-lg bg-emerald-50/70 border border-emerald-100/80 text-left">
-              <CheckCircle2 className="w-4 h-4 text-[#174E37] flex-shrink-0" />
-              <div className="text-[10px] leading-tight">
-                <span className="font-bold text-gray-900 block">fssai Certified</span>
-                <span className="text-gray-500">Safety Approved</span>
-              </div>
-            </div>
-            <div className="flex items-center gap-2 p-2 rounded-lg bg-emerald-50/70 border border-emerald-100/80 text-left">
-              <ShieldCheck className="w-4 h-4 text-[#174E37] flex-shrink-0" />
-              <div className="text-[10px] leading-tight">
-                <span className="font-bold text-gray-900 block">COD Available</span>
-                <span className="text-gray-500">Pay at Doorstep</span>
-              </div>
-            </div>
+
+            <a
+              href="tel:+917500424748"
+              className="w-full py-3 px-4 rounded-xl bg-[#174E37] hover:bg-[#123E2C] text-white font-semibold text-sm flex items-center justify-center gap-2 transition-colors shadow-xs"
+            >
+              <Phone className="w-4 h-4" />
+              <span>Call to Place Order</span>
+            </a>
           </div>
 
           {/* Free Ayurvedic Doctor Consultation Banner */}
@@ -937,109 +1165,6 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({ onAddToCar
           )}
         </div>
       </section>
-
-          {/* Call to Order Card */}
-          <div className="bg-white border border-gray-200 rounded-2xl p-4 sm:p-5 space-y-4 shadow-2xs">
-            <div className="text-center sm:text-left">
-              <h3 className="text-base sm:text-lg font-bold text-gray-900 tracking-tight">
-                Order Easily Over a Phone Call
-              </h3>
-              <p className="text-xs sm:text-sm text-gray-600 mt-0.5">
-                Our Ayurvedic wellness team assists you daily (10 AM – 7 PM)
-              </p>
-            </div>
-
-            {/* Horizontally Centered 3-Step Flow */}
-            <div className="relative max-w-md mx-auto py-1">
-              {/* Centered dashed connector + chevron badges behind step icons */}
-              <div
-                aria-hidden="true"
-                className="pointer-events-none absolute top-8 sm:top-9 left-[16.666%] right-[16.666%] flex items-center"
-              >
-                <div className="w-full border-t-2 border-dashed border-[#174E37]/40" />
-                <span className="absolute left-1/4 -translate-x-1/2 w-5 h-5 rounded-full bg-[#174E37] text-white flex items-center justify-center shadow-2xs">
-                  <ChevronRight className="w-3.5 h-3.5" />
-                </span>
-                <span className="absolute left-3/4 -translate-x-1/2 w-5 h-5 rounded-full bg-[#174E37] text-white flex items-center justify-center shadow-2xs">
-                  <ChevronRight className="w-3.5 h-3.5" />
-                </span>
-              </div>
-
-              <div className="grid grid-cols-3 gap-2 items-start relative z-10">
-                {/* Step 1: Quick Call */}
-                <div className="flex flex-col items-center text-center">
-                  <div className="relative w-16 h-16 sm:w-18 sm:h-18 rounded-full bg-gradient-to-br from-emerald-50 via-white to-amber-50 border-2 border-[#174E37]/25 flex items-center justify-center shadow-xs">
-                    <svg className="w-10 h-10 sm:w-11 sm:h-11" viewBox="0 0 64 64" fill="none">
-                      <circle cx="32" cy="32" r="28" fill="#ECFDF5" />
-                      <path d="M13 53c0-9 7.2-15 16-15s16 6 16 15" fill="#174E37" />
-                      <path d="M24 38l5 6 5-6" fill="#FDE68A" />
-                      <circle cx="29" cy="24" r="9" fill="#F5CBA7" />
-                      <path d="M20 22c0-5.5 4.2-9.5 9.5-9.5 4.8 0 8.5 3.3 8.8 8.2-2.2-1.8-4.8-2.4-8.8-2.2-3.8.2-6.8 1.5-9.5 3.5Z" fill="#1F2937" />
-                      <path d="M26 27c1.5 1.5 4.5 1.5 6 0" stroke="#7C2D12" strokeWidth="1.7" strokeLinecap="round" />
-                      <rect x="36.5" y="19" width="9" height="16" rx="2.5" fill="#111827" stroke="#FBBF24" strokeWidth="1.5" />
-                      <rect x="38.5" y="21.5" width="5" height="9.5" rx="1" fill="#FDE68A" />
-                      <path d="M48.5 21a7 7 0 0 1 0 10" stroke="#174E37" strokeWidth="2" strokeLinecap="round" />
-                      <path d="M52 18a11 11 0 0 1 0 16" stroke="#F59E0B" strokeWidth="2" strokeLinecap="round" />
-                    </svg>
-                    <span className="absolute -top-1 -right-1 w-5 h-5 rounded-full bg-amber-300 text-gray-950 text-[10px] font-semibold flex items-center justify-center border border-white shadow-2xs">
-                      1
-                    </span>
-                  </div>
-                  <span className="mt-2 text-xs sm:text-sm text-gray-800 font-medium leading-tight">Quick Call</span>
-                </div>
-
-                {/* Step 2: Order Confirmed */}
-                <div className="flex flex-col items-center text-center">
-                  <div className="relative w-16 h-16 sm:w-18 sm:h-18 rounded-full bg-gradient-to-br from-emerald-50 via-white to-amber-50 border-2 border-[#174E37]/25 flex items-center justify-center shadow-xs">
-                    <svg className="w-10 h-10 sm:w-11 sm:h-11" viewBox="0 0 64 64" fill="none">
-                      <circle cx="32" cy="32" r="28" fill="#ECFDF5" />
-                      <path d="M15 53c0-8.5 7.5-14.5 17-14.5s17 6 17 14.5" fill="#1E6B4B" />
-                      <rect x="23" y="38" width="18" height="15" rx="2.5" fill="#FFFFFF" stroke="#174E37" strokeWidth="1.6" />
-                      <path d="M27.5 45.5l2.8 2.8 5.5-5.5" stroke="#174E37" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
-                      <circle cx="32" cy="24.5" r="8.5" fill="#F5CBA7" />
-                      <path d="M23.5 23c0-5 3.8-9 8.5-9s8.5 4 8.5 9c-2-1.8-5-2.5-8.5-2.5s-6.5.7-8.5 2.5Z" fill="#1F2937" />
-                      <path d="M22 25v-2a10 10 0 0 1 20 0v2" stroke="#111827" strokeWidth="2.2" strokeLinecap="round" />
-                      <rect x="19.5" y="23" width="4" height="7" rx="2" fill="#FBBF24" stroke="#111827" strokeWidth="1.2" />
-                      <rect x="40.5" y="23" width="4" height="7" rx="2" fill="#FBBF24" stroke="#111827" strokeWidth="1.2" />
-                      <path d="M42 29.5c0 3-2.5 4.2-6.5 4.2" stroke="#111827" strokeWidth="1.6" strokeLinecap="round" />
-                    </svg>
-                    <span className="absolute -top-1 -right-1 w-5 h-5 rounded-full bg-amber-300 text-gray-950 text-[10px] font-semibold flex items-center justify-center border border-white shadow-2xs">
-                      2
-                    </span>
-                  </div>
-                  <span className="mt-2 text-xs sm:text-sm text-gray-800 font-medium leading-tight">Confirm Items</span>
-                </div>
-
-                {/* Step 3: Doorstep Delivery */}
-                <div className="flex flex-col items-center text-center">
-                  <div className="relative w-16 h-16 sm:w-18 sm:h-18 rounded-full bg-gradient-to-br from-emerald-50 via-white to-amber-50 border-2 border-[#174E37]/25 flex items-center justify-center shadow-xs">
-                    <svg className="w-10 h-10 sm:w-11 sm:h-11" viewBox="0 0 64 64" fill="none">
-                      <circle cx="32" cy="32" r="28" fill="#ECFDF5" />
-                      <path d="M11 26h7M9 32h6M12 38h5" stroke="#174E37" strokeWidth="2" strokeLinecap="round" opacity="0.55" />
-                      <rect x="19" y="21" width="26" height="24" rx="3.5" fill="#D99B52" stroke="#92400E" strokeWidth="1.6" />
-                      <path d="M19 29h26" stroke="#92400E" strokeWidth="1.5" />
-                      <rect x="29" y="21" width="6" height="10" fill="#FDE68A" />
-                      <path d="M27 38c3-4 8-4 10-1-2 3-7 4-10 1Z" fill="#174E37" />
-                      <circle cx="45" cy="44" r="8" fill="#174E37" stroke="#FFFFFF" strokeWidth="2" />
-                      <path d="M41.5 44l2.3 2.3 4.4-4.5" stroke="#FDE68A" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
-                    </svg>
-                    <span className="absolute -top-1 -right-1 w-5 h-5 rounded-full bg-amber-300 text-gray-950 text-[10px] font-semibold flex items-center justify-center border border-white shadow-2xs">
-                      3
-                    </span>
-                  </div>
-                  <span className="mt-2 text-xs sm:text-sm text-gray-800 font-medium leading-tight">Fast Delivery</span>
-                </div>
-              </div>
-            </div>
-
-            <a
-              href={`tel:${(import.meta.env.VITE_SUPPORT_PHONE || '18001035572').replace(/[^+\d]/g, '')}`}
-              className="w-full py-3 px-4 rounded-xl bg-[#174E37] hover:bg-[#123E2C] text-white font-semibold text-sm flex items-center justify-center gap-2 transition-colors shadow-xs"
-            >
-              <Phone className="w-4 h-4" />
-              <span>Call to Place Order</span>
-            </a>
-          </div>
         </div>
       </div>
 
@@ -1295,6 +1420,30 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({ onAddToCar
                   )}
                   <p className="text-xs md:text-sm text-gray-700 leading-relaxed">{rev.text}</p>
 
+                  {Array.isArray(rev.images) && rev.images.length > 0 && (
+                    <div className="flex flex-wrap gap-2 pt-1">
+                      {rev.images.map((imgUrl: string, imgIdx: number) => (
+                        <button
+                          key={`${rev.id || idx}_img_${imgIdx}`}
+                          type="button"
+                          onClick={() => setLightboxImageUrl(imgUrl)}
+                          className="w-16 h-16 md:w-20 md:h-20 rounded-lg overflow-hidden border border-gray-200 bg-gray-50 hover:opacity-90 transition-opacity cursor-pointer focus:outline-none focus:ring-2 focus:ring-[#174E37]"
+                          title="View full photo"
+                        >
+                          <img
+                            src={imgUrl}
+                            alt={`Review photo ${imgIdx + 1}`}
+                            loading="lazy"
+                            className="w-full h-full object-cover"
+                            onError={(e) => {
+                              (e.currentTarget.parentElement as HTMLElement).style.display = 'none';
+                            }}
+                          />
+                        </button>
+                      ))}
+                    </div>
+                  )}
+
                   {/* Helpful Vote Button */}
                   <div className="pt-2 flex items-center justify-between border-t border-gray-100 text-[11px] text-gray-500">
                     <span>Did you find this review helpful?</span>
@@ -1322,7 +1471,7 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({ onAddToCar
       {/* Write a Review Modal Form */}
       {isWriteReviewOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs">
-          <div className="bg-white rounded-2xl max-w-lg w-full p-6 shadow-2xl border border-gray-200 space-y-4">
+          <div className="bg-white rounded-2xl max-w-lg w-full max-h-[90vh] overflow-y-auto p-6 shadow-2xl border border-gray-200 space-y-4">
             <div className="flex items-center justify-between pb-3 border-b border-gray-100">
               <h3 className="text-base font-bold text-gray-900 flex items-center gap-2">
                 <Star className="w-4 h-4 text-amber-500 fill-amber-500" />
@@ -1330,7 +1479,10 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({ onAddToCar
               </h3>
               <button
                 type="button"
-                onClick={() => setIsWriteReviewOpen(false)}
+                onClick={() => {
+                  setIsWriteReviewOpen(false);
+                  setNewReviewImages([]);
+                }}
                 className="text-gray-400 hover:text-gray-600 text-sm font-bold"
               >
                 ✕
@@ -1406,25 +1558,65 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({ onAddToCar
                   />
                 </div>
 
+                {product?.id && (
+                  <ReviewImageUploader
+                    productId={product.id}
+                    uploadScope="review"
+                    value={newReviewImages}
+                    onChange={setNewReviewImages}
+                    onUploadingChange={setIsUploadingReviewImages}
+                  />
+                )}
+
                 <div className="flex items-center justify-end gap-2 pt-2 border-t border-gray-100">
                   <button
                     type="button"
-                    onClick={() => setIsWriteReviewOpen(false)}
+                    onClick={() => {
+                      setIsWriteReviewOpen(false);
+                      setNewReviewImages([]);
+                    }}
                     className="px-4 py-2 border border-gray-300 text-gray-700 font-semibold rounded-lg hover:bg-gray-50 text-xs"
                   >
                     Cancel
                   </button>
                   <button
                     type="submit"
-                    disabled={isSubmittingReview || !newReviewName.trim() || !newReviewText.trim()}
+                    disabled={isSubmittingReview || isUploadingReviewImages || !newReviewName.trim() || !newReviewText.trim()}
                     className="px-5 py-2 bg-[#174E37] hover:bg-[#123E2C] text-white font-semibold rounded-lg text-xs shadow-xs disabled:opacity-50 transition-colors"
                   >
-                    {isSubmittingReview ? 'Submitting...' : 'Submit Verified Review'}
+                    {isUploadingReviewImages
+                      ? 'Uploading photos...'
+                      : isSubmittingReview
+                        ? 'Submitting...'
+                        : 'Submit Verified Review'}
                   </button>
                 </div>
               </form>
             )}
           </div>
+        </div>
+      )}
+
+      {/* Review Photo Lightbox */}
+      {lightboxImageUrl && (
+        <div
+          className="fixed inset-0 z-50 bg-black/85 backdrop-blur-xs flex items-center justify-center p-4"
+          onClick={() => setLightboxImageUrl(null)}
+        >
+          <button
+            type="button"
+            onClick={() => setLightboxImageUrl(null)}
+            className="absolute top-4 right-4 w-9 h-9 rounded-full bg-white/15 hover:bg-white/25 text-white flex items-center justify-center cursor-pointer"
+            aria-label="Close photo preview"
+          >
+            <X className="w-5 h-5" />
+          </button>
+          <img
+            src={lightboxImageUrl}
+            alt="Full size review photo"
+            className="max-w-full max-h-[85vh] rounded-xl object-contain shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          />
         </div>
       )}
 
