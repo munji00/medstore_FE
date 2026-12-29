@@ -22,12 +22,10 @@ const ADMIN_ROUTE_TITLES: Array<{ prefix: string; label: string }> = [
   { prefix: '/admin/products', label: 'Products' },
   { prefix: '/admin/orders', label: 'Orders' },
   { prefix: '/admin/ratings', label: 'Ratings & Reviews' },
-  { prefix: '/admin/coupons', label: 'Coupons' },
   { prefix: '/admin/banners', label: 'Banners' },
   { prefix: '/admin/categories', label: 'Categories' },
   { prefix: '/admin/brands', label: 'Brands' },
   { prefix: '/admin/combos', label: 'Combos & Packs' },
-  { prefix: '/admin/returns', label: 'Returns' },
   { prefix: '/admin/maintenance', label: 'Maintenance' },
   { prefix: '/admin/settings', label: 'Settings' },
   { prefix: '/admin', label: 'Admin Dashboard' }

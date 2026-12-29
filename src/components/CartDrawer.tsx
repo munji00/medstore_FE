@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { X, Trash2, Plus, Minus, Tag, ArrowRight, Truck, ShieldCheck, ShoppingBag } from 'lucide-react';
+import { X, Trash2, Plus, Minus, ArrowRight, Truck, ShieldCheck, ShoppingBag } from 'lucide-react';
 import { api } from '../lib/api';
 import { launchShiprocketCheckout } from '../lib/shiprocket';
 
@@ -18,16 +18,12 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
   onRefreshCart
 }) => {
   const navigate = useNavigate();
-  const [couponInput, setCouponInput] = useState('');
-  const [couponError, setCouponError] = useState('');
-  const [isApplying, setIsApplying] = useState(false);
   const [isLaunchingCheckout, setIsLaunchingCheckout] = useState(false);
 
   if (!isOpen) return null;
 
   const items = cart?.items || [];
   const subtotal = cart?.subtotal || 0;
-  const discount = cart?.couponDiscount || 0;
   const delivery = cart?.deliveryFee || 0;
   const total = cart?.total || 0;
 
@@ -39,7 +35,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
     const pMrp = it.mrp ?? it.product?.mrp ?? pPrice;
     return sum + (pMrp * (it.quantity || 1));
   }, 0);
-  const totalSavings = Math.max(0, (totalMrp - total) + discount);
+  const totalSavings = Math.max(0, totalMrp - total);
 
   const handleUpdateQty = async (productId: string, newQty: number, comboId?: string) => {
     try {
@@ -60,31 +56,6 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
       onRefreshCart();
     } catch (e: any) {
       alert(e.message || 'Failed to remove item');
-    }
-  };
-
-  const handleApplyCoupon = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!couponInput.trim()) return;
-    setIsApplying(true);
-    setCouponError('');
-    try {
-      await api.applyCoupon(couponInput.trim(), subtotal);
-      setCouponInput('');
-      onRefreshCart();
-    } catch (err: any) {
-      setCouponError(err.message || 'Invalid coupon code');
-    } finally {
-      setIsApplying(false);
-    }
-  };
-
-  const handleRemoveCoupon = async () => {
-    try {
-      await api.removeCoupon();
-      onRefreshCart();
-    } catch (err) {
-      console.error(err);
     }
   };
 
@@ -147,7 +118,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
             {items.length === 0 ? (
               <div className="text-center py-20 px-4 text-gray-500">
                 <div className="w-16 h-16 mx-auto mb-4 bg-emerald-50 text-[#174E37] rounded-full flex items-center justify-center">
-                  <Tag className="w-8 h-8" />
+                  <ShoppingBag className="w-8 h-8" />
                 </div>
                 <p className="font-bold text-lg text-gray-800">Your cart is empty</p>
                 <p className="text-xs sm:text-sm text-gray-500 mt-1 max-w-xs mx-auto">
@@ -270,60 +241,12 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
           {/* Footer & Checkout */}
           {items.length > 0 && (
             <div className="p-4 sm:p-5 border-t border-gray-150 bg-gray-50/80 space-y-3.5 shrink-0">
-              {/* Coupon Box */}
-              {cart?.couponCode ? (
-                <div className="flex items-center justify-between bg-emerald-50 border border-emerald-200/80 p-2.5 rounded-xl text-xs text-emerald-900">
-                  <div className="flex items-center gap-2">
-                    <Tag className="w-4 h-4 text-emerald-700 shrink-0" />
-                    <div>
-                      <span className="font-extrabold uppercase tracking-wide">{cart.couponCode}</span>
-                      <span className="text-emerald-700 text-[10px] block font-medium">Coupon applied successfully</span>
-                    </div>
-                  </div>
-                  <button
-                    onClick={handleRemoveCoupon}
-                    className="text-xs text-red-600 hover:text-red-700 font-semibold px-2 py-1 hover:bg-red-50 rounded-md transition-colors cursor-pointer"
-                  >
-                    Remove
-                  </button>
-                </div>
-              ) : (
-                <div>
-                  <form onSubmit={handleApplyCoupon} className="flex gap-2">
-                    <div className="relative flex-1">
-                      <input
-                        type="text"
-                        placeholder="ENTER COUPON CODE"
-                        value={couponInput}
-                        onChange={(e) => setCouponInput(e.target.value.toUpperCase())}
-                        className="w-full bg-white border border-gray-200 rounded-xl px-3 py-2 text-xs font-bold uppercase placeholder:font-normal placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-[#174E37]/20 focus:border-[#174E37] transition-all"
-                      />
-                    </div>
-                    <button
-                      type="submit"
-                      disabled={isApplying || !couponInput.trim()}
-                      className="bg-[#174E37] hover:bg-[#123E2C] disabled:opacity-40 text-white px-4 py-2 rounded-xl text-xs font-semibold transition-all shadow-xs shrink-0 cursor-pointer"
-                    >
-                      {isApplying ? 'Applying...' : 'Apply'}
-                    </button>
-                  </form>
-                  {couponError && <p className="text-[11px] text-red-600 mt-1 font-semibold">{couponError}</p>}
-                </div>
-              )}
-
               {/* Bill Details */}
               <div className="bg-white rounded-xl p-3 border border-gray-150 space-y-2 text-xs text-gray-600">
                 <div className="flex justify-between items-center">
                   <span className="text-gray-600">Subtotal</span>
                   <span className="font-bold text-gray-900">Rs. {subtotal}</span>
                 </div>
-
-                {discount > 0 && (
-                  <div className="flex justify-between items-center text-emerald-700 font-semibold">
-                    <span>Coupon Discount</span>
-                    <span>- Rs. {discount}</span>
-                  </div>
-                )}
 
                 <div className="flex justify-between items-center">
                   <span className="text-gray-600">Delivery Fee</span>

@@ -11,7 +11,6 @@ import {
   Trash2,
   X,
   Image as ImageIcon,
-  Tag,
   Check,
   ChevronDown,
   Info,
@@ -45,8 +44,7 @@ export const AdminProductsPage: React.FC = () => {
   // Add/Edit Modal States
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingProduct, setEditingProduct] = useState<any>(null);
-  const [modalTab, setModalTab] = useState<'basic' | 'images' | 'details' | 'coupons' | 'combos'>('basic');
-  const [availableCoupons, setAvailableCoupons] = useState<any[]>([]);
+  const [modalTab, setModalTab] = useState<'basic' | 'images' | 'details' | 'combos'>('basic');
   const [availableCategories, setAvailableCategories] = useState<any[]>([]);
   const [showQuickCategoryForm, setShowQuickCategoryForm] = useState(false);
   const [quickCategoryName, setQuickCategoryName] = useState('');
@@ -115,10 +113,7 @@ export const AdminProductsPage: React.FC = () => {
     storage: '',
     primaryImage: '/dummy-product.jpg',
     secondaryImages: [] as string[],
-    attachedCouponIds: [] as string[],
-    isRxRequired: false,
-    isReturnable: true,
-    returnDays: 7
+    isRxRequired: false
   };
 
   const [formData, setFormData] = useState(defaultFormData);
@@ -127,10 +122,6 @@ export const AdminProductsPage: React.FC = () => {
 
   useEffect(() => {
     fetchProducts();
-    // Load available coupons
-    api.getCoupons().then(res => {
-      if (res && res.data) setAvailableCoupons(res.data);
-    }).catch(() => {});
     // Load available categories
     api.getCategories(true).then(res => {
       if (res && res.data && Array.isArray(res.data)) {
@@ -260,10 +251,7 @@ export const AdminProductsPage: React.FC = () => {
       storage: prod.storage || '',
       primaryImage: prod.primaryImage || '/dummy-product.jpg',
       secondaryImages: secondary,
-      attachedCouponIds: Array.isArray(prod.attachedCouponIds) ? prod.attachedCouponIds : [],
-      isRxRequired: !!prod.isRxRequired,
-      isReturnable: prod.isReturnable !== undefined ? !!prod.isReturnable : true,
-      returnDays: Number(prod.returnDays) || 7
+      isRxRequired: !!prod.isRxRequired
     });
     setModalTab('basic');
     setIsModalOpen(true);
@@ -499,18 +487,6 @@ export const AdminProductsPage: React.FC = () => {
     } catch (err: any) {
       alert(err.message || 'Error deleting combo');
     }
-  };
-
-  const handleToggleCoupon = (couponCodeOrId: string) => {
-    setFormData(prev => {
-      const exists = prev.attachedCouponIds.includes(couponCodeOrId);
-      return {
-        ...prev,
-        attachedCouponIds: exists
-          ? prev.attachedCouponIds.filter(id => id !== couponCodeOrId)
-          : [...prev.attachedCouponIds, couponCodeOrId]
-      };
-    });
   };
 
   const handleAddUseItem = () => {
@@ -1003,16 +979,6 @@ export const AdminProductsPage: React.FC = () => {
               </button>
               <button
                 type="button"
-                onClick={() => setModalTab('coupons')}
-                className={`flex items-center gap-1.5 px-3 py-2 rounded-lg transition-colors whitespace-nowrap ${
-                  modalTab === 'coupons' ? 'bg-[#174E37] text-white shadow-xs' : 'text-gray-600 hover:bg-gray-100'
-                }`}
-              >
-                <Tag className="w-3.5 h-3.5" />
-                <span>Coupons ({formData.attachedCouponIds.length})</span>
-              </button>
-              <button
-                type="button"
                 onClick={() => setModalTab('combos')}
                 className={`flex items-center gap-1.5 px-3 py-2 rounded-lg transition-colors whitespace-nowrap ${
                   modalTab === 'combos' ? 'bg-[#174E37] text-white shadow-xs' : 'text-gray-600 hover:bg-gray-100'
@@ -1231,16 +1197,6 @@ export const AdminProductsPage: React.FC = () => {
                         <option value="Hidden">Hidden</option>
                       </select>
                     </div>
-                    <div>
-                      <label className="block font-bold text-gray-700 mb-1">Return Window (Days)</label>
-                      <input
-                        type="number"
-                        min="0"
-                        value={formData.returnDays}
-                        onChange={(e) => setFormData({ ...formData, returnDays: Number(e.target.value) })}
-                        className="w-full p-2.5 border border-gray-300 rounded-lg focus:ring-1 focus:ring-[#174E37] outline-none"
-                      />
-                    </div>
                   </div>
 
                   <div className="flex flex-wrap gap-5 pt-2">
@@ -1252,15 +1208,6 @@ export const AdminProductsPage: React.FC = () => {
                         className="w-4 h-4 text-[#174E37] rounded border-gray-300 focus:ring-[#174E37]"
                       />
                       <span>Requires Prescription (Rx)</span>
-                    </label>
-                    <label className="flex items-center gap-2 cursor-pointer font-medium text-gray-800">
-                      <input
-                        type="checkbox"
-                        checked={formData.isReturnable}
-                        onChange={(e) => setFormData({ ...formData, isReturnable: e.target.checked })}
-                        className="w-4 h-4 text-[#174E37] rounded border-gray-300 focus:ring-[#174E37]"
-                      />
-                      <span>Product is Returnable</span>
                     </label>
                   </div>
                 </div>
@@ -1597,68 +1544,7 @@ export const AdminProductsPage: React.FC = () => {
                 </div>
               )}
 
-              {/* TAB 4: ATTACH COUPONS */}
-              {modalTab === 'coupons' && (
-                <div className="space-y-3.5">
-                  <div>
-                    <h4 className="font-bold text-gray-900 text-sm">Attach Available Coupons</h4>
-                    <p className="text-xs text-gray-500">
-                      Select coupons eligible for discount when purchasing this product.
-                    </p>
-                  </div>
-
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                    {(availableCoupons.length > 0 ? availableCoupons : [
-                      { id: 'cpn_1', code: 'NEW50', type: 'flat', value: 50, minOrder: 500, description: 'Flat Rs. 50 OFF on orders above Rs. 500' },
-                      { id: 'cpn_2', code: 'AYU15', type: 'percentage', value: 15, maxDiscount: 150, minOrder: 800, description: '15% OFF up to Rs. 150' },
-                      { id: 'cpn_3', code: 'HEALTH20', type: 'percentage', value: 20, maxDiscount: 200, minOrder: 1000, description: '20% OFF on wellness orders' },
-                      { id: 'cpn_4', code: 'FREEDEL', type: 'free_delivery', value: 0, minOrder: 400, description: 'Free Shipping on orders above Rs. 400' }
-                    ]).map((cpn) => {
-                      const isSelected = formData.attachedCouponIds.includes(cpn.id) || formData.attachedCouponIds.includes(cpn.code);
-
-                      return (
-                        <div
-                          key={cpn.id || cpn.code}
-                          onClick={() => handleToggleCoupon(cpn.id || cpn.code)}
-                          className={`p-3 rounded-xl border cursor-pointer transition-all flex items-start gap-3 ${
-                            isSelected
-                              ? 'bg-emerald-50/70 border-[#174E37] ring-1 ring-[#174E37]'
-                              : 'bg-white border-gray-200 hover:border-gray-300 hover:bg-gray-50'
-                          }`}
-                        >
-                          <div className={`w-5 h-5 rounded flex items-center justify-center flex-shrink-0 mt-0.5 transition-colors ${
-                            isSelected ? 'bg-[#174E37] text-white' : 'border border-gray-300'
-                          }`}>
-                            {isSelected && <Check className="w-3.5 h-3.5 stroke-[3]" />}
-                          </div>
-                          <div className="flex-1 min-w-0">
-                            <div className="flex items-center gap-1.5">
-                              <span className="font-extrabold text-gray-900 tracking-wider text-xs">
-                                {cpn.code}
-                              </span>
-                              <span className="text-[10px] bg-amber-100 text-amber-800 font-bold px-1.5 py-0.2 rounded">
-                                {cpn.type === 'percentage' ? `${cpn.value}% OFF` : cpn.type === 'free_delivery' ? 'FREE DELIVERY' : `Rs. ${cpn.value} OFF`}
-                              </span>
-                            </div>
-                            <p className="text-[11px] text-gray-600 mt-0.5 truncate">
-                              {cpn.description || `Min order Rs. ${cpn.minOrder || 0}`}
-                            </p>
-                          </div>
-                        </div>
-                      );
-                    })}
-                  </div>
-
-                  {formData.attachedCouponIds.length > 0 && (
-                    <div className="p-2.5 bg-emerald-50 rounded-lg text-xs text-[#174E37] font-semibold flex items-center gap-2">
-                      <Tag className="w-4 h-4 flex-shrink-0" />
-                      <span>{formData.attachedCouponIds.length} coupon(s) currently attached to this product.</span>
-                    </div>
-                  )}
-                </div>
-              )}
-
-              {/* TAB 5: COMBOS & PACK BUNDLES */}
+              {/* TAB 4: COMBOS & PACK BUNDLES */}
               {modalTab === 'combos' && (
                 <div className="space-y-4">
                   <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
@@ -1861,8 +1747,7 @@ export const AdminProductsPage: React.FC = () => {
                   {modalTab === 'basic' && 'Step 1: Basic catalog info & pricing'}
                   {modalTab === 'images' && 'Step 2: Primary & up to 4 secondary images'}
                   {modalTab === 'details' && 'Step 3: Description & medical details'}
-                  {modalTab === 'coupons' && 'Step 4: Attach applicable coupons'}
-                  {modalTab === 'combos' && 'Step 5: Pack bundles & combo pricing'}
+                  {modalTab === 'combos' && 'Step 4: Pack bundles & combo pricing'}
                 </div>
                 <div className="flex items-center gap-2 ml-auto">
                   <button

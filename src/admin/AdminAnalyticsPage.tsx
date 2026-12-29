@@ -156,16 +156,6 @@ export const AdminAnalyticsPage: React.FC = () => {
             Of placed orders
           </div>
         </div>
-
-        <div className="bg-white p-4 rounded-xl border border-gray-200 shadow-xs">
-          <div className="text-xs text-gray-500 font-medium">Returns</div>
-          <div className="text-lg md:text-2xl font-extrabold text-gray-900 mt-0.5">
-            {overview.returns?.rate ?? overview.returnRate?.rate ?? 0}%
-          </div>
-          <div className="text-[11px] font-semibold text-gray-500 mt-1">
-            Of placed orders
-          </div>
-        </div>
       </div>
 
       {/* Conversion Funnel */}

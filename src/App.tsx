@@ -37,12 +37,10 @@ const AdminAnalyticsPage = lazyPage(() => import('./admin/AdminAnalyticsPage'), 
 const AdminProductsPage = lazyPage(() => import('./admin/AdminProductsPage'), 'AdminProductsPage');
 const AdminOrdersPage = lazyPage(() => import('./admin/AdminOrdersPage'), 'AdminOrdersPage');
 const AdminRatingPage = lazyPage(() => import('./admin/AdminRatingPage'), 'AdminRatingPage');
-const AdminCouponsPage = lazyPage(() => import('./admin/AdminCouponsPage'), 'AdminCouponsPage');
 const AdminBannersPage = lazyPage(() => import('./admin/AdminBannersPage'), 'AdminBannersPage');
 const AdminCategoriesPage = lazyPage(() => import('./admin/AdminCategoriesPage'), 'AdminCategoriesPage');
 const AdminBrandsPage = lazyPage(() => import('./admin/AdminBrandsPage'), 'AdminBrandsPage');
 const AdminCombosPage = lazyPage(() => import('./admin/AdminCombosPage'), 'AdminCombosPage');
-const AdminReturnsPage = lazyPage(() => import('./admin/AdminReturnsPage'), 'AdminReturnsPage');
 const AdminMaintenancePage = lazyPage(() => import('./admin/AdminMaintenancePage'), 'AdminMaintenancePage');
 const AdminSettingsPage = lazyPage(() => import('./admin/AdminSettingsPage'), 'AdminSettingsPage');
 
@@ -173,14 +171,6 @@ const AppContent: React.FC = () => {
             }
           />
           <Route
-            path="/admin/coupons"
-            element={
-              <AdminLayout>
-                <AdminCouponsPage />
-              </AdminLayout>
-            }
-          />
-          <Route
             path="/admin/banners"
             element={
               <AdminLayout>
@@ -209,14 +199,6 @@ const AppContent: React.FC = () => {
             element={
               <AdminLayout>
                 <AdminCombosPage />
-              </AdminLayout>
-            }
-          />
-          <Route
-            path="/admin/returns"
-            element={
-              <AdminLayout>
-                <AdminReturnsPage />
               </AdminLayout>
             }
           />

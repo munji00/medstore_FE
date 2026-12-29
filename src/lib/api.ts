@@ -368,15 +368,6 @@ export const api = {
     return res;
   },
 
-  // Coupons
-  getCoupons: () => request<{ success: boolean; data: any[] }>('/coupons'),
-  applyCoupon: (code: string, cartSubtotal: number = 0) =>
-    request<{ success: boolean; message: string; data: any }>('/coupons/apply', {
-      method: 'POST',
-      body: JSON.stringify({ code, cartSubtotal })
-    }),
-  removeCoupon: () => request<{ success: boolean; message: string }>('/coupons/apply', { method: 'DELETE' }),
-
   // Orders
   getOrders: () => {
     const saved = getSavedOrderNumbers();
@@ -384,6 +375,11 @@ export const api = {
     return request<{ success: boolean; data: any[] }>(`/orders${qs}`);
   },
   getOrder: (id: string) => request<{ success: boolean; data: any }>(`/orders/${encodeURIComponent(id.trim().replace(/^#/, ''))}`),
+  refreshOrderTracking: (idOrNumber: string) =>
+    request<{ success: boolean; message?: string; data: { refreshed: boolean; message?: string; status: string; order: any } }>(
+      `/orders/${encodeURIComponent(idOrNumber.trim().replace(/^#/, ''))}/tracking/refresh`,
+      { method: 'POST' }
+    ),
   createOrder: (orderData: any) =>
     request<{ success: boolean; message: string; data: any }>('/orders', {
       method: 'POST',
@@ -419,14 +415,6 @@ export const api = {
   deleteCombo: (id: string) =>
     request<{ success: boolean; message: string }>(`/admin/combos/${id}`, {
       method: 'DELETE'
-    }),
-
-  // Returns
-  getReturns: () => request<{ success: boolean; data: any[] }>('/returns'),
-  createReturn: (returnData: any) =>
-    request<{ success: boolean; message: string; data: any }>('/returns', {
-      method: 'POST',
-      body: JSON.stringify(returnData)
     }),
 
   // Admin
@@ -520,31 +508,42 @@ export const api = {
       method: 'POST',
       body: JSON.stringify(data)
     }),
-  getAdminCoupons: () => request<{ success: boolean; data: any[] }>('/admin/coupons'),
-  createCoupon: (data: any) =>
-    request<{ success: boolean; data: any }>('/admin/coupons', {
+  adminGetOrderCouriers: (id: string) =>
+    request<{
+      success: boolean;
+      data: {
+        orderId: string;
+        orderNumber: string;
+        pickupPostcode: string;
+        deliveryPostcode: string;
+        weightKg: number;
+        cod: boolean;
+        recommendedCourierId: number | null;
+        couriers: Array<{
+          courierCompanyId: number;
+          courierName: string;
+          rate: number;
+          freightCharge: number;
+          codCharges: number;
+          estimatedDays: number;
+          etd: string;
+          rating: number | null;
+          isSurface: boolean;
+          recommended: boolean;
+        }>;
+      };
+    }>(`/admin/orders/${id}/couriers`),
+  adminShipOrder: (id: string, data: { courierId?: number } = {}) =>
+    request<{ success: boolean; message: string; data: any }>(`/admin/orders/${id}/ship`, {
       method: 'POST',
       body: JSON.stringify(data)
     }),
-  updateCoupon: (id: string, data: any) =>
-    request<{ success: boolean; data: any }>(`/admin/coupons/${id}`, {
-      method: 'PUT',
-      body: JSON.stringify(data)
-    }),
-  deleteCoupon: (id: string) =>
-    request<{ success: boolean; message: string }>(`/admin/coupons/${id}`, {
-      method: 'DELETE'
-    }),
-  getAdminReturns: () => request<{ success: boolean; data: any[] }>('/admin/returns'),
-  approveReturn: (id: string) =>
-    request<{ success: boolean; message: string; data: any }>(`/admin/returns/${id}/approve`, {
+  adminRefreshOrderTracking: (id: string) =>
+    request<{ success: boolean; message?: string; data: any }>(`/admin/orders/${id}/tracking/refresh`, {
       method: 'POST'
     }),
-  rejectReturn: (id: string, reason: string) =>
-    request<{ success: boolean; message: string; data: any }>(`/admin/returns/${id}/reject`, {
-      method: 'POST',
-      body: JSON.stringify({ reason })
-    }),
+  adminGetOrderLabel: (id: string) =>
+    request<{ success: boolean; data: { labelUrl: string } }>(`/admin/orders/${id}/label`),
   getAuditLogs: () => request<{ success: boolean; data: any[] }>('/admin/audit-logs'),
   getSettings: () => request<{ success: boolean; data: any }>('/admin/settings'),
   updateSettings: (data: any) =>

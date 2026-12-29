@@ -12,14 +12,11 @@ export const OrderTrackingPage: React.FC = () => {
   const [loading, setLoading] = useState(true);
   const [showInvoiceModal, setShowInvoiceModal] = useState(false);
 
-  // Return Dialog State
-  const [showReturnModal, setShowReturnModal] = useState(false);
-  const [returnReason, setReturnReason] = useState('Damaged or opened seal upon delivery');
-  const [submittingReturn, setSubmittingReturn] = useState(false);
-
   // Cancel Dialog State
   const [showCancelModal, setShowCancelModal] = useState(false);
   const [cancelReason, setCancelReason] = useState('Ordered by mistake');
+  const [refreshingTracking, setRefreshingTracking] = useState(false);
+  const [refreshNotice, setRefreshNotice] = useState<string | null>(null);
 
   useEffect(() => {
     if (id) {
@@ -57,30 +54,20 @@ export const OrderTrackingPage: React.FC = () => {
     }
   };
 
-  const handleSubmitReturn = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!order) return;
-    setSubmittingReturn(true);
+  const handleRefreshTracking = async () => {
+    if (!order || refreshingTracking) return;
+    setRefreshingTracking(true);
+    setRefreshNotice(null);
     try {
-      const returnPayload = {
-        orderId: order.id,
-        items: order.items.map((i: any) => ({
-          productId: i.productId,
-          productName: i.name,
-          quantity: i.quantity,
-          price: i.price
-        })),
-        reason: returnReason
-      };
-      const res = await api.createReturn(returnPayload);
+      const res = await api.refreshOrderTracking(order.orderNumber || order.id);
       if (res.success) {
-        alert('Return request placed successfully. Reverse pickup will be arranged.');
-        setShowReturnModal(false);
+        if (res.data?.order) setOrder(res.data.order);
+        setRefreshNotice(res.data?.message || 'Tracking synced with courier.');
       }
     } catch (err: any) {
-      alert(err.message || 'Failed to submit return request');
+      setRefreshNotice(err.message || 'Could not refresh courier tracking.');
     } finally {
-      setSubmittingReturn(false);
+      setRefreshingTracking(false);
     }
   };
 
@@ -111,9 +98,7 @@ export const OrderTrackingPage: React.FC = () => {
   }
 
   const isCancelled = order.status === 'Cancelled';
-  const isDelivered = order.status === 'Delivered';
   const canCancel = ['Pending payment', 'Confirmed', 'Packed'].includes(order.status);
-  const canReturn = isDelivered && order.items.some((i: any) => i.isReturnable);
 
   return (
     <div className="max-w-3xl mx-auto px-4 md:px-8 py-4 md:py-6 pb-24 md:pb-12">
@@ -130,10 +115,24 @@ export const OrderTrackingPage: React.FC = () => {
           <h1 className="text-2xl md:text-3xl font-extrabold text-gray-900 tracking-tight">
             Track your order
           </h1>
-          <div className="flex items-center gap-1.5 text-xs font-semibold text-emerald-800 mt-1">
-            <span className="w-2 h-2 rounded-full bg-emerald-600 animate-pulse" />
-            <span>Live updates on</span>
+          <div className="flex flex-wrap items-center gap-3 mt-1">
+            <div className="flex items-center gap-1.5 text-xs font-semibold text-emerald-800">
+              <span className="w-2 h-2 rounded-full bg-emerald-600 animate-pulse" />
+              <span>Live updates on</span>
+            </div>
+            <button
+              type="button"
+              onClick={handleRefreshTracking}
+              disabled={refreshingTracking}
+              className="inline-flex items-center gap-1 text-xs font-semibold text-[#174E37] hover:underline disabled:opacity-60"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${refreshingTracking ? 'animate-spin' : ''}`} />
+              <span>{refreshingTracking ? 'Syncing...' : 'Refresh status'}</span>
+            </button>
           </div>
+          {refreshNotice && (
+            <p className="text-[11px] text-gray-600 mt-1">{refreshNotice}</p>
+          )}
         </div>
 
         {canCancel && (
@@ -188,8 +187,18 @@ export const OrderTrackingPage: React.FC = () => {
           </div>
 
           {/* Courier handover link */}
-          {(order.courierTrackingUrl || order.awbNumber) && (
+          {(order.courierTrackingUrl || order.awbNumber || order.courier) && (
             <div className="pt-2 flex flex-wrap items-center gap-3">
+              {order.courier && (
+                <span className="text-xs font-semibold text-gray-700 bg-gray-100 px-2.5 py-1 rounded-full">
+                  Courier: {order.courier}
+                </span>
+              )}
+              {order.awbNumber && (
+                <span className="text-xs font-mono text-gray-700 bg-gray-50 border border-gray-200 px-2.5 py-1 rounded-full">
+                  AWB: {order.awbNumber}
+                </span>
+              )}
               {order.courierTrackingUrl && (
                 <a
                   href={order.courierTrackingUrl}
@@ -201,11 +210,25 @@ export const OrderTrackingPage: React.FC = () => {
                   <ExternalLink className="w-3.5 h-3.5" />
                 </a>
               )}
-              {order.awbNumber && (
-                <span className="text-xs font-mono text-gray-600">
-                  AWB: {order.awbNumber}
-                </span>
-              )}
+            </div>
+          )}
+
+          {Array.isArray(order.trackingScans) && order.trackingScans.length > 0 && (
+            <div className="pt-3 border-t border-gray-100">
+              <div className="text-xs font-bold text-gray-800 mb-2">Live Courier Scans</div>
+              <div className="space-y-2 max-h-56 overflow-y-auto pr-1">
+                {order.trackingScans.map((scan: any, idx: number) => (
+                  <div key={idx} className="flex items-start justify-between gap-3 text-xs border-b border-gray-50 pb-1.5 last:border-b-0">
+                    <div>
+                      <div className="font-semibold text-gray-800">{scan.activity || scan.status}</div>
+                      {scan.location && <div className="text-[11px] text-gray-500">{scan.location}</div>}
+                    </div>
+                    {scan.date && (
+                      <div className="text-[11px] text-gray-400 whitespace-nowrap">{scan.date}</div>
+                    )}
+                  </div>
+                ))}
+              </div>
             </div>
           )}
 
@@ -244,7 +267,7 @@ export const OrderTrackingPage: React.FC = () => {
           <h2 className="text-sm font-bold text-gray-900 mb-1.5">Delivery address</h2>
           <div className="text-xs text-gray-700 leading-relaxed">
             <div className="font-semibold text-gray-900">{order.address?.fullName || order.customerName}</div>
-            <div>{order.address?.addressLine}</div>
+            <div>{order.address?.addressLine || [order.address?.line1, order.address?.line2].filter(Boolean).join(', ')}</div>
             <div>{order.address?.city}, {order.address?.state} - {order.address?.pincode}</div>
             <div className="text-gray-500 mt-0.5">Phone: {order.address?.phone || order.customerMobile}</div>
           </div>
